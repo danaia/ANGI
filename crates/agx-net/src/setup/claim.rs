@@ -178,7 +178,12 @@ fn wait_for_wifi(ssid_hex: &str, stop: &AtomicBool) -> Result<Vec<String>, Strin
     Err("The Pi did not obtain a Wi-Fi address. Check the network settings and try again.".into())
 }
 
-pub fn submit(body: &[u8], fingerprint: &str, stop: &AtomicBool) -> Result<String, String> {
+pub fn submit(
+    body: &[u8],
+    fingerprint: &str,
+    local_host: &str,
+    stop: &AtomicBool,
+) -> Result<String, String> {
     let form: Form = serde_json::from_slice(body).map_err(|_| "Invalid setup form.".to_owned())?;
     if !unclaimed().map_err(|error| error.to_string())? {
         return Err("This ANGI system is already set up.".into());
@@ -220,7 +225,7 @@ pub fn submit(body: &[u8], fingerprint: &str, stop: &AtomicBool) -> Result<Strin
     let account = agx_profile::service::save_initial(profile, key.as_deref())
         .map_err(|error| error.to_string())?;
     Ok(format!(
-        "{account}\nWi-Fi: {}\n{internet}\nUSB-C: ssh {username}@10.77.0.2\nPi SSH host key: {fingerprint}",
+        "{account}\nWi-Fi: {}\n{internet}\nUSB: ssh {username}@{local_host}\nPi SSH host key: {fingerprint}",
         addresses.join(", ")
     ))
 }

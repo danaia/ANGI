@@ -39,13 +39,13 @@ def check_arm64_files(target, read_packed, filenames):
 PROFILES = {
     "rpi5": {"dtbs": ["bcm2712-rpi-5-b.dtb", "bcm2712d0-rpi-5-b.dtb"], "serial": "ttyAMA10",
              "wifi_fw": "brcmfmac43455-sdio.raspberrypi,5-model-b.bin", "label": "Pi 5", "extra_boot": []},
-    "rpi4": {"dtbs": ["bcm2711-rpi-4-b.dtb", "bcm2711-rpi-400.dtb"], "serial": "ttyS0",
+    "rpi4": {"dtbs": ["bcm2711-rpi-4-b.dtb", "bcm2711-rpi-400.dtb", "bcm2711-rpi-cm4.dtb"], "serial": "ttyS0",
              "wifi_fw": "brcmfmac43455-sdio.raspberrypi,4-model-b.bin", "label": "Pi 4",
              "extra_boot": ["start4.elf", "fixup4.dat"]},
     "rpizero2w": {"dtbs": ["bcm2710-rpi-zero-2-w.dtb"], "serial": "ttyAMA0",
                  "wifi_fw": "brcmfmac43430-sdio.raspberrypi,model-zero-2-w.bin", "label": "Pi Zero 2 W",
                  "extra_boot": ["bootcode.bin", "start.elf", "fixup.dat", "start_cd.elf",
-                                "fixup_cd.dat", "overlays/disable-bt.dtbo"]},
+                                "fixup_cd.dat", "overlays/miniuart-bt.dtbo"]},
 }
 
 
@@ -64,8 +64,11 @@ def check(images, expected_board=None):
     dtbs, serial, label = profile["dtbs"], profile["serial"], profile["label"]
     desktop_options = ('BR2_PACKAGE_AGX_GUI_HEADLESS=y',) if zero else (
         'BR2_PACKAGE_AGX_WEB=y', 'BR2_PACKAGE_AGX_WEB_SD_STORAGE=y')
-    for option in ('BR2_PACKAGE_AGX_GUI=y', *desktop_options):
-        require(option in build_config, f'{label} desktop image requires {option}')
+    for option in ('BR2_PACKAGE_AGX_GUI=y', 'BR2_PACKAGE_AGX_AGENT=y',
+                   'BR2_PACKAGE_AGX_OPENCODE=y', 'BR2_STRIP_EXCLUDE_FILES="opencode"',
+                   'BR2_PACKAGE_BLUEZ5_UTILS_PLUGINS_AUDIO=y', 'BR2_PACKAGE_PULSEAUDIO_DAEMON=y',
+                   *desktop_options):
+        require(option in build_config, f'{label} image requires {option}')
     disk_image = images / "sdcard.img"
     for name in ("Image", *dtbs, "boot.vfat", "rootfs.ext4", "sdcard.img"):
         require((images / name).is_file(), f"Missing artifact: {name}")
@@ -159,20 +162,19 @@ def check(images, expected_board=None):
     require("CONFIG_BRCMFMAC=m" in kernel_config.splitlines() and
             "CONFIG_BRCMFMAC_SDIO=y" in kernel_config.splitlines(),
             "Missing Broadcom SDIO Wi-Fi support")
-    # Bluetooth: controller enabled at boot, kernel modules available, BlueZ/D-Bus, the service chain
-    # and the Broadcom radio firmware.
+    # The Zero keeps PL011 for recovery and gives Bluetooth the mini UART.
+    bluetooth_setting = "dtoverlay=miniuart-bt,krnbt=on" if zero else "dtparam=krnbt=on"
+    require(bluetooth_setting in config.splitlines(), "Bluetooth controller is not enabled")
     if zero:
-        require("dtoverlay=disable-bt" in config.splitlines(), "Serial console needs the PL011 UART")
+        require("core_freq=250" in config.splitlines(), "The Bluetooth mini UART needs a fixed clock")
         require("arm_64bit=1" in config.splitlines(), "Zero 2 W firmware must boot in ARM64 mode")
         require("CONFIG_ZRAM=y" in kernel_config.splitlines(), "Missing built-in compressed swap")
-    else:
-        require("dtparam=krnbt=on" in config.splitlines(), "Bluetooth controller is not enabled")
-        for option in ("CONFIG_BT=m", "CONFIG_BT_HCIUART=m"):
-            require(option in kernel_config.splitlines(), f"Missing Bluetooth kernel option: {option}")
-        for name in ("usr/sbin/agx-bluetoothd", "usr/libexec/bluetooth/bluetoothd", "usr/bin/dbus-daemon",
-                     "usr/libexec/agx-bluetooth/run", "lib/firmware/brcm/BCM4345C0.hcd"):
-            require((target / name).is_file(), f"Missing Bluetooth component: {name}")
-        require((target / "usr/libexec/agx-bluetooth/run").stat().st_mode & 0o111, "Bluetooth service script is not executable")
+    for option in ("CONFIG_BT=m", "CONFIG_BT_HCIUART=m", "CONFIG_BT_HCIUART_BCM=y",
+                   "CONFIG_BT_HCIBTUSB=m", "CONFIG_SND_USB_AUDIO=m"):
+        require(option in kernel_config.splitlines(), f"Missing audio or Bluetooth kernel option: {option}")
+    firmware = ("BCM43430A1.hcd", "BCM43430B0.hcd") if zero else ("BCM4345C0.hcd",)
+    for name in firmware:
+        require((target / "lib/firmware/brcm" / name).is_file(), f"Missing Bluetooth firmware: {name}")
     keys = target / "root/.ssh/authorized_keys"
     generic = (images.parent / ".generic-iso").is_file()
     if generic:
@@ -191,13 +193,13 @@ def check(images, expected_board=None):
                               capture_output=True, check=True).stdout
 
     paths_and_modes = [
-        ("etc/dropbear", 0o700), ("root/.ssh", 0o700),
+        ("", 0o755), ("etc/dropbear", 0o700), ("root/.ssh", 0o700),
         ("etc/agx", 0o700), ("etc/agx/network.json", 0o600), ("etc/agx/wpa_supplicant.conf", 0o600),
     ]
     driver_config = ("etc/agx/driver-catalog.json", "etc/agx/driver-signers")
     driver_files = [name for name in driver_config if (target / name).is_file() or read_packed(name)]
     require(len(driver_files) in (0, 2), "The ANGI driver feed needs both configuration files")
-    require(not generic or driver_files, "The ANGI setup image needs a signed driver feed for first boot")
+    require(not generic or zero or driver_files, "The ANGI setup image needs a signed driver feed for first boot")
     paths_and_modes.extend((name, 0o600) for name in driver_files)
     if generic:
         paths_and_modes.append(("etc/agx/setup-enabled", 0o600))
@@ -212,9 +214,9 @@ def check(images, expected_board=None):
         if name == "etc/agx/setup-enabled":
             require("Type: regular" in metadata, "Browser setup is not enabled in the generic ISO")
         require(actual is not None and int(actual.group(1), 8) == mode,
-                f"Incorrect packed SSH permissions: {name}")
+                f"Incorrect packed permissions: /{name}")
         require(re.search(r"User:\s+0\s+Group:\s+0\b", metadata),
-                f"Incorrect packed SSH ownership: {name}")
+                f"Incorrect packed ownership: /{name}")
     for directory in (("root/.ssh", "etc/dropbear") if generic else ("etc/dropbear",)):
         entries = subprocess.check_output([str(debugfs), "-R", f"ls -p /{directory}", str(images / "rootfs.ext4")],
                                           stderr=subprocess.DEVNULL, text=True)
@@ -226,7 +228,10 @@ def check(images, expected_board=None):
         require(re.search(rb"^root:!:", shadow, re.MULTILINE), "Generic image must lock the root password")
     packed_files = ["etc/inittab", "etc/network/interfaces", "etc/default/dropbear", "etc/issue",
                     "etc/profile.d/agx-welcome.sh", "etc/init.d/S12agx-data", "usr/share/agx/logo.ascii"]
-    packed_files.extend(driver_files)
+    packed_files.extend((*driver_files, "usr/bin/agent", "usr/bin/opencode",
+                         "usr/libexec/agx-agent/providers.py", "usr/libexec/agx-bluetooth/run",
+                         "usr/libexec/agx-sound/run", "etc/pulse/agx-system.pa",
+                         *("lib/firmware/brcm/" + name for name in firmware)))
     generic_defaults = set()
     if generic:
         generic_defaults = {"etc/agx/network.json", "etc/agx/wpa_supplicant.conf",
@@ -240,6 +245,11 @@ def check(images, expected_board=None):
                                           str(images / 'rootfs.ext4')], stderr=subprocess.DEVNULL)
         require(not marker.startswith(b'Inode:'), 'Packed SSH setup image enables browser setup')
     packed_files.append('etc/agx/gui.env')
+    packed_files.extend('lib/firmware/' + name for name in (
+        'ath9k_htc/htc_9271-1.4.0.fw', 'rtw88/rtw8822c_fw.bin', 'mediatek/mt7601u.bin',
+        'mediatek/WIFI_RAM_CODE_MT7961_1.bin', 'rtl_nic/rtl8153a-4.fw',
+        'rtl_bt/rtl8761bu_fw.bin', 'rtl_bt/rtl8761bu_config.bin',
+    ))
     if zero:
         packed_files.extend(('etc/modprobe.d/angi-zero-wifi.conf', 'usr/libexec/agx-zram'))
         require('SLINT_BACKEND=vnc-software' in (target / 'etc/agx/gui.env').read_text().splitlines(),
@@ -264,12 +274,24 @@ def check(images, expected_board=None):
     browser_binaries = () if zero else (
         'usr/lib/gbm/dri_gbm.so', 'usr/libexec/agx-web', 'usr/libexec/wpe-webkit-2.0/WPEWebProcess',
         'usr/bin/bwrap', 'usr/bin/xdg-dbus-proxy')
-    check_arm64_files(target, read_packed, ('usr/bin/agx-gui', *browser_binaries))
+    python = (target / "usr/bin/python3").readlink()
+    require(re.fullmatch(r"python3\.\d+", str(python)), "Missing versioned Python executable")
+    check_arm64_files(target, read_packed, (
+        'usr/bin/agx-gui', 'usr/libexec/opencode/opencode', 'usr/bin/herdr', f'usr/bin/{python}',
+        'usr/sbin/agx-bluetoothd', 'usr/libexec/bluetooth/bluetoothd', 'usr/bin/dbus-daemon',
+        'usr/bin/aplay', 'usr/bin/pulseaudio',
+        'usr/lib/pulseaudio/modules/module-bluetooth-discover.so', *browser_binaries,
+    ))
+    require(re.search(rb"^pulse:[^:]*:[0-9]+:[0-9]+:", read_packed("etc/passwd"), re.MULTILINE),
+            "Missing packed PulseAudio service account")
     for name in packed_files:
         packed = read_packed(name)
         require(packed == (target / name).read_bytes(), f"Packed root filesystem differs: {name}")
         if name in generic_defaults:
-            require(packed == (overlay / name).read_bytes(), f"Generic image contains unexpected network settings: {name}")
+            expected = overlay / name
+            if zero and name == "etc/agx/dhcp-usb.conf":
+                expected = overlay.parent / board / "rootfs-overlay" / name
+            require(packed == expected.read_bytes(), f"Generic image contains unexpected network settings: {name}")
     print(f'PASS: {label} ANGI desktop and loopback VNC configuration'
           + (', with graphics and browser' if not zero else ''))
     if board == 'rpi5':

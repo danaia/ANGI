@@ -85,7 +85,8 @@
       "firmware_dir": "buildroot/board/agx/rpi4",
       "dtbs": [
         "bcm2711-rpi-4-b",
-        "bcm2711-rpi-400"
+        "bcm2711-rpi-400",
+        "bcm2711-rpi-cm4"
       ],
       "serial": "ttyS0",
       "wifi_fw": "brcmfmac43455-sdio.raspberrypi,4-model-b.bin",

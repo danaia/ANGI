@@ -3,7 +3,7 @@ mod claim;
 mod http;
 
 use std::{
-    io,
+    fs, io,
     net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream},
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
@@ -19,8 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const ADDRESS: Ipv4Addr = Ipv4Addr::new(10, 77, 0, 2);
-const PEER: Ipv4Addr = Ipv4Addr::new(10, 77, 0, 1);
+const DHCP_CONFIG: &str = "/etc/agx/dhcp-usb.conf";
 const PAGE: &[u8] = include_bytes!("setup.html");
 const SCRIPT: &[u8] = include_bytes!("setup.js");
 const STYLES: &[u8] = include_bytes!("setup.css");
@@ -38,7 +37,27 @@ pub(crate) fn start(stop: Arc<AtomicBool>) {
     }
 }
 
-fn bind_usb() -> io::Result<TcpListener> {
+fn usb_addresses(config: &str) -> io::Result<(Ipv4Addr, Ipv4Addr)> {
+    let start = config
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("start ").map(str::trim));
+    let subnet = match start {
+        Some("10.77.0.1") => 77,
+        Some("10.79.0.1") => 79,
+        _ => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "unknown USB setup subnet",
+            ));
+        }
+    };
+    Ok((
+        Ipv4Addr::new(10, subnet, 0, 2),
+        Ipv4Addr::new(10, subnet, 0, 1),
+    ))
+}
+
+fn bind_usb(address: Ipv4Addr) -> io::Result<TcpListener> {
     let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
     if fd < 0 {
         return Err(io::Error::last_os_error());
@@ -50,7 +69,7 @@ fn bind_usb() -> io::Result<TcpListener> {
         sin_family: libc::AF_INET as libc::sa_family_t,
         sin_port: 80u16.to_be(),
         sin_addr: libc::in_addr {
-            s_addr: u32::from_ne_bytes(ADDRESS.octets()),
+            s_addr: u32::from_ne_bytes(address.octets()),
         },
         sin_zero: [0; 8],
     };
@@ -125,9 +144,18 @@ impl Drop for Helper {
 }
 
 fn run(stop: &AtomicBool) {
+    let (address, peer_address) =
+        match fs::read_to_string(DHCP_CONFIG).and_then(|config| usb_addresses(&config)) {
+            Ok(addresses) => addresses,
+            Err(error) => {
+                eprintln!("ANGI USB setup has invalid network configuration: {error}");
+                return;
+            }
+        };
+    let local_host = address.to_string();
     let mut dhcp = Helper {
         command: "/usr/sbin/udhcpd",
-        arguments: &["-f", "/etc/agx/dhcp-usb.conf"],
+        arguments: &["-f", DHCP_CONFIG],
         child: None,
     };
     let mut discovery = Some(Helper {
@@ -147,7 +175,7 @@ fn run(stop: &AtomicBool) {
                     fingerprint = claim::host_fingerprint().ok();
                 }
                 if fingerprint.is_some() && listener.is_none() {
-                    listener = bind_usb().ok();
+                    listener = bind_usb(address).ok();
                 }
                 if listener.is_some()
                     && let Some(discovery) = &mut discovery
@@ -161,10 +189,10 @@ fn run(stop: &AtomicBool) {
         }
         if let (Some(socket), Some(fingerprint)) = (&listener, &fingerprint)
             && let Ok((mut connection, peer)) = socket.accept()
-            && matches!(peer, SocketAddr::V4(peer) if *peer.ip() == PEER)
+            && matches!(peer, SocketAddr::V4(peer) if *peer.ip() == peer_address)
             && matches!(claim::unclaimed(), Ok(true))
         {
-            let _ = serve(&mut connection, fingerprint, stop);
+            let _ = serve(&mut connection, fingerprint, &local_host, stop);
             if matches!(claim::unclaimed(), Ok(false)) {
                 listener = None;
                 discovery = None;
@@ -174,8 +202,13 @@ fn run(stop: &AtomicBool) {
     }
 }
 
-fn serve(connection: &mut TcpStream, fingerprint: &str, stop: &AtomicBool) -> io::Result<()> {
-    match http::read(connection) {
+fn serve(
+    connection: &mut TcpStream,
+    fingerprint: &str,
+    local_host: &str,
+    stop: &AtomicBool,
+) -> io::Result<()> {
+    match http::read(connection, local_host) {
         Ok(http::Request::Page) => {
             http::send(connection, "200 OK", "text/html; charset=utf-8", PAGE)
         }
@@ -201,7 +234,7 @@ fn serve(connection: &mut TcpStream, fingerprint: &str, stop: &AtomicBool) -> io
             )
         }
         Ok(http::Request::Claim(body)) => {
-            let (status, ok, message) = match claim::submit(&body, fingerprint, stop) {
+            let (status, ok, message) = match claim::submit(&body, fingerprint, local_host, stop) {
                 Ok(message) => ("200 OK", true, message),
                 Err(message) => ("422 Unprocessable Content", false, message),
             };
@@ -218,5 +251,28 @@ fn serve(connection: &mut TcpStream, fingerprint: &str, stop: &AtomicBool) -> io
             "text/plain",
             b"Invalid setup request",
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn usb_setup_matches_the_board_dhcp_lease() {
+        let default =
+            include_str!("../../../../buildroot/board/agx/rootfs-overlay/etc/agx/dhcp-usb.conf");
+        let zero = include_str!(
+            "../../../../buildroot/board/agx/rpizero2w/rootfs-overlay/etc/agx/dhcp-usb.conf"
+        );
+        assert_eq!(
+            usb_addresses(default).unwrap(),
+            (Ipv4Addr::new(10, 77, 0, 2), Ipv4Addr::new(10, 77, 0, 1))
+        );
+        assert_eq!(
+            usb_addresses(zero).unwrap(),
+            (Ipv4Addr::new(10, 79, 0, 2), Ipv4Addr::new(10, 79, 0, 1))
+        );
+        assert!(usb_addresses("start 192.168.1.1").is_err());
     }
 }

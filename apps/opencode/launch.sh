@@ -2,15 +2,14 @@
 # Run the pinned CLI as the caller, with private data and caches.
 set -euo pipefail
 opencode_workdir=$PWD
-opencode_machine=$(uname -m)
-if [[ $opencode_machine == x86_64 && ${HOME:-} == /* && -d ${HOME%/}/.angi-agent ]]; then
+if [[ ${HOME:-} == /* && -d ${HOME%/}/.angi-agent ]]; then
     opencode_store=${HOME%/}/.angi-agent
 elif mountpoint -q /var/lib/agx-data; then
     opencode_store=/var/lib/agx-data/agx-opencode-users/$(id -u)
-elif [[ $opencode_machine == x86_64 && ${HOME:-} == /* ]]; then
+elif [[ ${HOME:-} == /* ]]; then
     opencode_store=${HOME%/}/.angi-agent
 else
-    printf 'OpenCode needs the ANGI NVMe data volume to be mounted.\n' >&2
+    printf 'OpenCode needs a home directory or a mounted ANGI data volume.\n' >&2
     exit 1
 fi
 umask 077

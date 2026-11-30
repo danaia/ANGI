@@ -33,9 +33,9 @@ fi
 [[ "$ACTION" == prepare ]] && exit 0
 build_options=()
 if [[ ${AGX_GENERIC_ISO:-0} == 1 || -f "$OUTPUT/.generic-iso" ]]; then
-    [[ ( $BOARD == rpi5 || $BOARD == rpi4 ||
+    [[ ( $BOARD == rpi5 || $BOARD == rpi4 || $BOARD == rpizero2w ||
          $BOARD == x86-desktop || $BOARD == x86-amd ) && -n ${AGX_BUILD_OUTPUT:-} ]] || {
-        echo "Set AGX_BUILD_OUTPUT to a separate Pi 4 / 400, Pi 5 or x86-64 build directory for the generic ANGI image." >&2
+        echo "Set AGX_BUILD_OUTPUT to a separate Raspberry Pi or x86-64 build directory for the generic ANGI image." >&2
         exit 1
     }
     mkdir -p -- "$OUTPUT"
@@ -96,7 +96,7 @@ case "$ACTION" in
             AGX_DRIVER_FEED_DIR=$(realpath -e -- "$AGX_DRIVER_FEED_DIR")
             export AGX_DRIVER_FEED_DIR
         fi
-        if [[ -f "$OUTPUT/.generic-iso" ]]; then
+        if [[ -f "$OUTPUT/.generic-iso" ]] && [[ $BOARD != rpizero2w || -n ${AGX_DRIVER_FEED_DIR:-} ]]; then
             if [[ -z ${AGX_DRIVER_FEED_DIR:-} ||
                 ! -s ${AGX_DRIVER_FEED_DIR:-}/driver-catalog.json ||
                 ! -s ${AGX_DRIVER_FEED_DIR:-}/driver-signers ]]; then

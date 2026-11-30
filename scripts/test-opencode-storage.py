@@ -43,12 +43,9 @@ with tempfile.TemporaryDirectory(prefix="angi-opencode-") as temporary:
     assert not list(victim.iterdir())
     assert victim.stat().st_mode & 0o777 == 0o755
     mountpoint.write_text("#!/bin/sh\nexit 1\n")
-    uname = tools / "uname"
-    uname.write_text("#!/bin/sh\nprintf 'aarch64\\n'\n")
-    uname.chmod(0o755)
-    result = subprocess.run([str(launcher)], cwd=work, env=env, capture_output=True, text=True)
-    assert result.returncode != 0 and "NVMe" in result.stderr
-    uname.write_text("#!/bin/sh\nprintf 'x86_64\\n'\n")
+    result = subprocess.run([str(launcher)], cwd=work, env={**env, "HOME": ""},
+                            capture_output=True, text=True)
+    assert result.returncode != 0 and "home directory" in result.stderr
     home = base / "home"
     home.mkdir()
     result = subprocess.run([str(launcher), "--version"], cwd=work, env={**env, "HOME": str(home)},
@@ -60,4 +57,4 @@ with tempfile.TemporaryDirectory(prefix="angi-opencode-") as temporary:
     mounted = subprocess.run([str(launcher), "--version"], cwd=work, env={**env, "HOME": str(home)},
                              capture_output=True, text=True, check=True)
     assert mounted.stdout == result.stdout
-print("OpenCode launcher checks passed: private storage, symlink refusal, architecture fallback, cwd and arguments.")
+print("OpenCode launcher checks passed: private storage, symlink refusal, home fallback, cwd and arguments.")

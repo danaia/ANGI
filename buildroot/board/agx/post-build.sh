@@ -53,7 +53,8 @@ fi
 
 # Install release metadata before removing the modules that setup downloads.
 driver_feed=${AGX_DRIVER_FEED_DIR:-}
-if [ -n "${BASE_DIR:-}" ] && [ -f "$BASE_DIR/.generic-iso" ] && [ -z "$driver_feed" ]; then
+if [ -n "${BASE_DIR:-}" ] && [ -f "$BASE_DIR/.generic-iso" ] && [ -z "$driver_feed" ] &&
+    [ "${BOARD:-}" != rpizero2w ]; then
     echo 'The ANGI setup image needs AGX_DRIVER_FEED_DIR. See docs/desktop.md.' >&2
     exit 1
 fi

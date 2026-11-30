@@ -11,4 +11,4 @@ config BR2_PACKAGE_AGX_OPENCODE
 	help
 	  Pinned official OpenCode terminal coding agent, with Git and ripgrep.
 	  User data and caches are stored privately on the ANGI data volume,
-	  or in the account's home directory on x86-64 without a data volume.
+	  or in the account's home directory without a data volume.

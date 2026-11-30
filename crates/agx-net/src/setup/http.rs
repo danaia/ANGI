@@ -23,7 +23,7 @@ fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "Invalid HTTP setup request")
 }
 
-fn parse_head(head: &str) -> io::Result<(&str, &str, usize)> {
+fn parse_head<'a>(head: &'a str, local_host: &str) -> io::Result<(&'a str, &'a str, usize)> {
     let mut lines = head.split("\r\n");
     let mut request_line = lines.next().ok_or_else(invalid)?.split(' ');
     let method = request_line.next().ok_or_else(invalid)?;
@@ -54,7 +54,7 @@ fn parse_head(head: &str) -> io::Result<(&str, &str, usize)> {
         }
     }
     let host = host
-        .filter(|host| matches!(*host, "10.77.0.2" | "angi.local"))
+        .filter(|host| *host == local_host || *host == "angi.local")
         .ok_or_else(invalid)?;
     let length = length
         .map(|value| value.parse::<usize>().map_err(|_| invalid()))
@@ -73,7 +73,7 @@ fn parse_head(head: &str) -> io::Result<(&str, &str, usize)> {
     Ok((method, path, length))
 }
 
-pub fn read(stream: &mut TcpStream) -> io::Result<Request> {
+pub fn read(stream: &mut TcpStream, local_host: &str) -> io::Result<Request> {
     let deadline = Instant::now() + TIMEOUT;
     let mut bytes = Zeroizing::new(Vec::with_capacity(LIMIT * 2 + 2048));
     loop {
@@ -98,7 +98,7 @@ pub fn read(stream: &mut TcpStream) -> io::Result<Request> {
             return Err(invalid());
         }
         let head = std::str::from_utf8(&bytes[..head_end]).map_err(|_| invalid())?;
-        let (method, path, length) = parse_head(head)?;
+        let (method, path, length) = parse_head(head, local_host)?;
         let body_at = head_end + 4;
         if bytes.len() < body_at + length {
             continue;
@@ -138,7 +138,13 @@ mod tests {
     #[test]
     fn claims_require_the_same_usb_origin_and_unambiguous_framing() {
         let post = "POST /claim HTTP/1.1\r\nHost: angi.local\r\nOrigin: http://angi.local\r\nContent-Type: application/json\r\nContent-Length: 55";
-        assert_eq!(parse_head(post).unwrap(), ("POST", "/claim", 55));
+        assert_eq!(
+            parse_head(post, "10.77.0.2").unwrap(),
+            ("POST", "/claim", 55)
+        );
+        let zero_post = post.replace("angi.local", "10.79.0.2");
+        assert!(parse_head(&zero_post, "10.79.0.2").is_ok());
+        assert!(parse_head(&zero_post, "10.77.0.2").is_err());
         for request in [
             post.replace(
                 "Origin: http://angi.local",
@@ -150,7 +156,7 @@ mod tests {
             format!("{post}\r\nTransfer-Encoding: chunked"),
             post.replace("Content-Type: application/json", "Content-Type: text/plain"),
         ] {
-            assert!(parse_head(&request).is_err(), "{request}");
+            assert!(parse_head(&request, "10.77.0.2").is_err(), "{request}");
         }
     }
 }

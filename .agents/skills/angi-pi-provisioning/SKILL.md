@@ -58,10 +58,10 @@ Check in `buildroot/configs/agx_<board>_defconfig`, the board kernel fragment an
   patch files for the onboard chip; `btusb` for dongles; `agx-bluetoothd`.
 - **Sound:** ALSA, PulseAudio, SBC and the board's kernel sound drivers (`snd_bcm2835`, HDMI audio).
   **Without PulseAudio a Bluetooth speaker pairs and then fails with "No more profiles to connect
-  to".** The Zero 2 W defconfig currently has no sound stack.
+  to".**
 - **Display:** KMS (`vc4`, plus `v3d` on Pi 4 and 5), Mesa with the matching Gallium driver, GBM,
   EGL and GLES; the browser's sandbox needs user namespaces and seccomp in the kernel.
-- **Browser:** `BR2_PACKAGE_AGX_WEB`; it is aarch64 and x86-64 only.
+- **Browser:** Pi 4 and Pi 5 ship ANGI Web. On the Zero 2 W, use OpenCode’s headless OpenAI sign-in from another computer’s browser.
 - **Loader and tools:** the shared `agx-hwload`, `curl` and CA certificates (the driver finder
   downloads over HTTPS), and enough root filesystem space for the firmware sets.
 
@@ -78,9 +78,9 @@ and get explicit erase approval for that exact device. The identity string chang
 so re-inspect immediately before every flash and stop if anything differs. The user runs the
 command: it needs their sudo password. Check the actual image size against the card; Pi images are smaller than the PC image.
 
-The public, shareable image needs `AGX_GENERIC_ISO=1` and a separate `AGX_BUILD_OUTPUT`; today the
-generic gate in `scripts/build.sh` allows `rpi4` and `beelink-mini-s`. Extend it deliberately for a
-new Pi target, with the generic checks in `check-image.py`.
+A shareable Pi image uses `AGX_GENERIC_ISO=1` and a separate `AGX_BUILD_OUTPUT`. Pi 4 and Pi 5
+require their kernel-matched signed driver feed. The Zero 2 W ships its Bluetooth firmware and
+can use a matching signed feed when one is configured.
 
 ## Verify on the Pi
 
@@ -101,9 +101,7 @@ changes.
 
 ## Known gaps
 
-- No Pi 3 board; the Zero 2 W has no sound stack; the generic image gate does not yet include the
-  Pi 5, Pi Zero 2 W or a Pi 3.
+- No Pi 3 build target is registered. The Zero 2 W uses the software VNC desktop and the OpenCode headless sign-in path.
 - The Drivers and Display pages read the SoC through sysfs classes; they have been unit-tested with
   a Pi-shaped tree but **not yet run on a Pi**. Treat the first Pi run as the real test, and fix the
   skill with what it shows.
-- `regulatory.db` is not shipped, so Wi-Fi uses default country rules until it is added.

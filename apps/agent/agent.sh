@@ -2,15 +2,14 @@
 # Global ANGI swarm command; agents and credentials stay under the caller's UID.
 set -euo pipefail
 agent_workdir=$PWD
-agent_machine=$(uname -m)
-if [[ $agent_machine == x86_64 && ${HOME:-} == /* && -d ${HOME%/}/.angi-agent ]]; then
+if [[ ${HOME:-} == /* && -d ${HOME%/}/.angi-agent ]]; then
     agent_store=${HOME%/}/.angi-agent
 elif mountpoint -q /var/lib/agx-data; then
     agent_store=/var/lib/agx-data/agx-opencode-users/$(id -u)
-elif [[ $agent_machine == x86_64 && ${HOME:-} == /* ]]; then
+elif [[ ${HOME:-} == /* ]]; then
     agent_store=${HOME%/}/.angi-agent
 else
-    echo 'ANGI agents need the NVMe data volume.' >&2
+    echo 'ANGI agents need a home directory or a mounted ANGI data volume.' >&2
     exit 1
 fi
 umask 077

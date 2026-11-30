@@ -12,6 +12,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+const NPM_CONTENT: &str = "_cacache/content-v2/sha512";
 const QUIET: Duration = Duration::from_secs(60 * 60);
 const MAX_ENTRIES: usize = 32_768;
 const MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -37,14 +38,38 @@ impl Plan {
     pub fn check(uid: u32) -> io::Result<Self> {
         Self::inspect(
             Path::new(&format!(
-                "/var/lib/agx-data/agx-opencode-users/{uid}/cache/npm/_cacache/content-v2/sha512"
+                "/var/lib/agx-data/agx-opencode-users/{uid}/cache/npm/{NPM_CONTENT}"
             )),
             uid,
             SystemTime::now(),
+            None,
         )
     }
 
-    fn inspect(root: &Path, uid: u32, now: SystemTime) -> io::Result<Self> {
+    pub fn check_root(uid: u32, home: &Path) -> io::Result<Self> {
+        if !home.is_absolute() {
+            return Err(io::Error::other("The account's home directory is unavailable."));
+        }
+        let device = Some(fs::metadata("/")?.dev());
+        let now = SystemTime::now();
+        let mut plan = Self::inspect(
+            &home.join(".angi-agent/cache/npm").join(NPM_CONTENT),
+            uid,
+            now,
+            device,
+        )?;
+        let npm = Self::inspect(&home.join(".npm").join(NPM_CONTENT), uid, now, device)?;
+        plan.entries.extend(npm.entries);
+        plan.skipped += npm.skipped;
+        Ok(plan)
+    }
+
+    fn inspect(
+        root: &Path,
+        uid: u32,
+        now: SystemTime,
+        expected_device: Option<u64>,
+    ) -> io::Result<Self> {
         let mut plan = Self {
             uid,
             entries: Vec::new(),
@@ -59,6 +84,9 @@ impl Plan {
             Err(err) => return Err(err),
         };
         let device = directory.metadata()?.dev();
+        if expected_device.is_some_and(|expected| device != expected) {
+            return Ok(plan);
+        }
         plan.walk(
             &directory,
             root,
@@ -314,8 +342,11 @@ mod tests {
         fs::write(&index, b"cache index").unwrap();
         let uid = unsafe { libc::geteuid() };
         let now = SystemTime::now();
-        assert_eq!(Plan::inspect(&root, uid, now).unwrap().count(), 0);
-        let plan = Plan::inspect(&root, uid, now + QUIET * 2).unwrap();
+        assert_eq!(Plan::inspect(&root, uid, now, None).unwrap().count(), 0);
+        let device = fs::metadata(&root).unwrap().dev();
+        let other_device = Plan::inspect(&root, uid, now + QUIET * 2, Some(device ^ 1)).unwrap();
+        assert_eq!(other_device.count(), 0);
+        let plan = Plan::inspect(&root, uid, now + QUIET * 2, Some(device)).unwrap();
         assert_eq!((plan.count(), plan.skipped), (2, 4));
         assert!(good.exists(), "the preview must not remove anything");
         fs::rename(&replaced, fixture.0.join("old-download")).unwrap();
@@ -337,7 +368,7 @@ mod tests {
         let bad = blob(&root, &vec![7; super::super::policy::MIN_BYTES as usize]);
         fs::write(&bad, vec![4; super::super::policy::MIN_BYTES as usize]).unwrap();
         let uid = unsafe { libc::geteuid() };
-        let mut plan = Plan::inspect(&root, uid, SystemTime::now() + QUIET * 2).unwrap();
+        let mut plan = Plan::inspect(&root, uid, SystemTime::now() + QUIET * 2, None).unwrap();
         let files = plan.tiles();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].path, good);
@@ -356,7 +387,7 @@ mod tests {
         let alias = fixture.0.join("sha512");
         symlink(&root, &alias).unwrap();
         let uid = unsafe { libc::geteuid() };
-        assert!(Plan::inspect(&alias, uid, SystemTime::now() + QUIET * 2).is_err());
+        assert!(Plan::inspect(&alias, uid, SystemTime::now() + QUIET * 2, None).is_err());
         assert!(good.exists());
     }
 }

@@ -27,7 +27,7 @@ The map includes files owned by the signed-in user in their home, personal NVMe 
 
 Scans run off the UI thread every minute after completion, limited to 500,000 entries or 15 seconds per drive. Partial scans and skipped entries are labeled. Only mounted SD/NVMe filesystems are shown; an unmounted boot partition is not scanned.
 
-On Workspace 1, **Clear cache…** next to **Refresh files** checks the signed-in user's OpenCode npm download cache and previews the verified file count and disk space before asking for confirmation. It only selects single-link regular files whose SHA-512 contents match their npm cache path and whose last modification was at least an hour ago. Files changed after the preview are kept. Projects, sessions, settings, installed tools, cache indexes and other cache directories are kept. Packages may need to be downloaded again after cleanup.
+On Workspace 1, **Clear cache…** next to **Refresh files** checks the signed-in user's OpenCode npm download cache and previews the verified file count and disk space before asking for confirmation. It only selects single-link regular files whose SHA-512 contents match their npm cache path and whose last modification was at least an hour ago. Files changed after the preview are kept. Projects, sessions, settings, installed tools, cache indexes and other cache directories are kept. Packages may need to be downloaded again after cleanup. Under **Memory and storage**, choose **Root · Review cleanup** to preview verified package downloads on the system drive from the account’s ANGI and npm caches. The dialog shows how much space those files occupy before you confirm.
 
 Run a preview window on a desktop: `scripts/cargo.sh run --manifest-path crates/agx-gui/Cargo.toml`.
 

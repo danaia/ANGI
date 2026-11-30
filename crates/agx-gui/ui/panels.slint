@@ -189,7 +189,7 @@ export component OverviewPanel inherits Rectangle {
         text: "Clear cache…";
         icon: Icons.trash;
         enabled: !StorageView.selected-open;
-        clicked => { StorageView.check-cache(); }
+        clicked => { StorageView.check-cache(false); }
         pointer-moved(x, y) => { root.pointer-moved(x, y); }
     }
     refresh := IconButton {
@@ -270,8 +270,28 @@ export component MemoryPanel inherits VerticalLayout {
             clicked => { MemoryProcesses.show(); }
         }
     }
-    Meter { label: "Root"; percent: Sys.disk-percent; detail: Sys.disk-detail; }
-    Hint { text: Math.round(Sys.disk-percent) + "% of the root filesystem used · click Memory to see processes"; font-size: Theme.text-small; }
+    root-meter := FocusScope {
+        height: Theme.space-8 + Theme.space-1;
+        accessible-role: button;
+        accessible-label: "Root usage. Review cleanup";
+        accessible-action-default => { StorageView.check-cache(true); }
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " { StorageView.check-cache(true); return accept; }
+            reject
+        }
+        Meter { label: "Root · Review cleanup"; percent: Sys.disk-percent; detail: Sys.disk-detail; }
+        Rectangle {
+            border-radius: Theme.radius-xs;
+            border-width: root-meter.has-focus ? Theme.stroke-focus : 0px;
+            border-color: Theme.focus;
+        }
+        TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            pointer-event(e) => { root.pointer-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+            clicked => { root-meter.focus(); StorageView.check-cache(true); }
+        }
+    }
+    Hint { text: Math.round(Sys.disk-percent) + "% of the system drive used"; font-size: Theme.text-small; }
 }
 
 export component NetworkPanel inherits VerticalLayout {

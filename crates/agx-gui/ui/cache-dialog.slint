@@ -6,7 +6,9 @@ import { Button } from "pebble/pebble.slint";
 export component CacheDialog inherits FocusScope {
     callback dismissed;
     callback pointer-moved(length, length);
-    init => { close-button.focus(); }
+    private property <bool> checking: StorageView.busy;
+    init => { root.focus(); }
+    changed checking => { if (!root.checking) { close-button.focus(); } }
     function close() {
         if !StorageView.busy {
             StorageView.close-cache();
@@ -36,7 +38,7 @@ export component CacheDialog inherits FocusScope {
             VerticalLayout {
                 padding: Theme.space-8; spacing: Theme.space-3;
                 Text {
-                    text: StorageView.cache-ready ? "Clear verified cache?" : "OpenCode cache";
+                    text: StorageView.cache-root ? "System drive cleanup" : StorageView.cache-ready ? "Clear verified cache?" : "OpenCode cache";
                     color: Theme.ink; font-size: Theme.text-heading-2; font-weight: 500;
                 }
                 ScrollView {
@@ -48,7 +50,7 @@ export component CacheDialog inherits FocusScope {
                             color: Theme.ink; font-size: Theme.text-body-sm; wrap: word-wrap;
                         }
                         Text {
-                            text: "Only verified npm downloads for your account, last modified at least an hour ago, can be cleared. OpenCode may need an internet connection to download them again. Projects, sessions, settings, and installed tools are kept.";
+                            text: StorageView.cache-root ? "npm can download these files again if needed." : "Only verified npm downloads for your account, last modified at least an hour ago, can be cleared. OpenCode may need an internet connection to download them again. Projects, sessions, settings, and installed tools are kept.";
                             color: Theme.ink-muted; font-size: Theme.text-small; wrap: word-wrap;
                         }
                     }

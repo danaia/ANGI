@@ -11,18 +11,23 @@ pub(super) fn install(ui: &AppWindow, worker: Worker) -> Dialog {
     let dialog = Dialog::default();
     let view = ui.global::<StorageView>();
     let (weak, checker) = (ui.as_weak(), worker.clone());
-    view.on_check_cache(move || {
+    view.on_check_cache(move |root| {
         let Some(ui) = weak.upgrade() else { return };
         let view = ui.global::<StorageView>();
         if view.get_selected_open() {
             return;
         }
+        view.set_cache_root(root);
         view.set_cache_open(true);
         view.set_selected_open(true);
         view.set_cache_ready(false);
-        view.set_message("Checking OpenCode package downloads…".into());
+        view.set_message(if root {
+            "Checking package downloads on the system drive…"
+        } else {
+            "Checking OpenCode package downloads…"
+        }.into());
         view.set_busy(true);
-        if !checker.check_cache() {
+        if !checker.check_cache(root) {
             unavailable(&view);
         }
     });
@@ -65,7 +70,9 @@ impl Dialog {
         match result {
             Ok(plan) => {
                 let count = plan.count();
-                let mut message = if count == 0 {
+                let mut message = if count == 0 && view.get_cache_root() {
+                    "No verified package downloads can be cleared from the system drive.".into()
+                } else if count == 0 {
                     "No downloads passed the cleanup check.".into()
                 } else {
                     format!(

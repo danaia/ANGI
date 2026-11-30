@@ -32,7 +32,7 @@ enum DeleteCommand {
     TrashAction(trash::Entry, bool),
     File(scan::File, bool),
     ListCache,
-    CheckCache,
+    CheckCache(bool),
     ClearCache(cache::Plan),
     Stop,
 }
@@ -85,6 +85,7 @@ impl Worker {
         });
         let (delete, deletions) = mpsc::channel();
         let refresh = scan.clone();
+        let account_home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         std::thread::spawn(move || {
             let mut cache_tiles: Option<cache::Plan> = None;
             while let Ok(command) = deletions.recv() {
@@ -135,12 +136,14 @@ impl Worker {
                             });
                         (Update::CacheTiles(result), false)
                     }
-                    DeleteCommand::CheckCache => (
-                        Update::CacheChecked(
-                            cache::Plan::check(policy.uid).map_err(|error| error.to_string()),
-                        ),
-                        false,
-                    ),
+                    DeleteCommand::CheckCache(root) => {
+                        let result = if root {
+                            cache::Plan::check_root(policy.uid, &account_home)
+                        } else {
+                            cache::Plan::check(policy.uid)
+                        };
+                        (Update::CacheChecked(result.map_err(|error| error.to_string())), false)
+                    }
                     DeleteCommand::ClearCache(plan) => (Update::CacheCleared(plan.clear()), true),
                 };
                 // Publish completion before requesting any expensive inventory work.
@@ -187,8 +190,8 @@ impl Worker {
     pub fn list_cache(&self) -> bool {
         self.delete.send(DeleteCommand::ListCache).is_ok()
     }
-    pub fn check_cache(&self) -> bool {
-        self.delete.send(DeleteCommand::CheckCache).is_ok()
+    pub fn check_cache(&self, root: bool) -> bool {
+        self.delete.send(DeleteCommand::CheckCache(root)).is_ok()
     }
     pub fn clear_cache(&self, plan: cache::Plan) -> bool {
         self.delete.send(DeleteCommand::ClearCache(plan)).is_ok()

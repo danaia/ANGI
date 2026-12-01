@@ -54,8 +54,9 @@ export component AngiBug inherits Rectangle {
     changed series => { root.play(root.series != "speech"); }
 
     motion-timer := Timer {
-        interval: 1500ms; running: false;
-        triggered => { root.running = false; self.running = false; }
+        interval: 1500ms;
+        running: root.running;
+        triggered => { root.running = false; }
     }
 
     pure function lerp(a: float, b: float, x: float) -> float { return a + (b - a) * x; }

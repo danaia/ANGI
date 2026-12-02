@@ -244,9 +244,9 @@ mod tests {
 }
 
 /// Register the live window for local input missing from Slint's LinuxKMS mapping.
-pub fn attach_input<C: slint::ComponentHandle + 'static>(ui: &C) {
+pub fn attach_input<C: slint::ComponentHandle + 'static>(ui: &C, use_software_cursor: fn(&C)) {
     #[cfg(feature = "kms")]
-    kms_input::attach(ui);
+    kms_input::attach(ui, use_software_cursor);
     #[cfg(not(feature = "kms"))]
-    let _ = ui;
+    let _ = (ui, use_software_cursor);
 }

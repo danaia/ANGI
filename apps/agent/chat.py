@@ -53,7 +53,7 @@ def prepare(state, folder=None, message="", conversation=None, analysis=False):
     selected = validate_project(folder, allow_home=True)
     if str(selected) != folder:
         raise ValueError("The Chat folder has moved. Select it again.")
-    session.start_size_guard()
+    session.prepare_provider()
     # Remembered context is chosen from what was just asked, before this exchange is itself remembered.
     memory = graph_recall.prompt_text(state, "chat", message, selected, ("conversation", conversation) if conversation else None)
     os.environ["OPENCODE_CONFIG_CONTENT"] = config(selected, memory, analysis)

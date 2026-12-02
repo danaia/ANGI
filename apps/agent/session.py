@@ -90,17 +90,24 @@ def opencode_config(profiles):
     config = {"agent": profiles, "share": "disabled", "autoupdate": False}
     service = active()
     local = {"apple": apple_config, "lmstudio": lmstudio_config}.get(service)
-    if local and local():
-        config["provider"] = {service: local()}
+    provider = local() if local else {}
+    if provider:
+        config["provider"] = {service: provider}
         if service == "apple":
             # Apple Intelligence servers refuse large requests: leaner agents, and a local guard that trims the rest.
             import applefit
             config["agent"] = {name: applefit.lean(profile) for name, profile in profiles.items()}
-            fallback = applefit.default_model(config["agent"], local())
+            fallback = applefit.default_model(config["agent"], provider)
             for profile in config["agent"].values():
                 if fallback:
                     profile.setdefault("model", fallback)
-            config["provider"] = {service: applefit.provider_config(local())}
+            config["provider"] = {service: applefit.provider_config(provider)}
+        elif service == "lmstudio" and provider.get("models"):
+            available = ["lmstudio/" + key for key in provider["models"]]
+            config["model"] = available[0]
+            for profile in profiles.values():
+                if profile.get("model") not in available:
+                    profile["model"] = available[0]
     return json.dumps(config)
 
 
@@ -114,6 +121,15 @@ def start_size_guard():
         applefit.ensure()
 
 
+def prepare_provider():
+    """Verify an active LM Studio connection or start Apple's local request guard."""
+    if active() == "lmstudio":
+        import lmstudio
+        lmstudio.ensure_ready()
+    else:
+        start_size_guard()
+
+
 def launch(state, brief, project=None):
     if project is None:
         if not (SOURCE / "Cargo.toml").is_file():
@@ -122,8 +138,8 @@ def launch(state, brief, project=None):
     else:
         workdir = validate_project(project)
         label = f"Project: {workdir.name}"
+    prepare_provider()
     configure()
-    start_size_guard()
     name = "angi-" + time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"
     run = state / name
     run.mkdir(mode=0o700)

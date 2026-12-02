@@ -17,7 +17,14 @@ the tailnet transparently; the only use is outbound, through a loopback relay.
   chosen in the LM Studio panel. OpenCode's `lmstudio` provider points at that port.
 * **No auth key.** Sign-in is the account owner's step, in a browser; ANGI never stores one.
 
-## Install
+## Pi 4 and Pi 5 images
+
+Tailscale is installed by default. The supervised service starts at OS boot.
+Fresh installations start signed out. On an SD-only system, node state lives
+under `/var/lib/agx-tailscale`. When an attached ANGI data volume already
+contains node state, the service reuses it. Sign in from Network settings.
+
+## Install on an older development image
 
 ```bash
 export AGX_SSH_HOST=root@10.78.0.2 AGX_SSH_KEY="$HOME/.ssh/id_ed25519" AGX_SSH_HOST_KEY_ALIAS=10.77.0.2
@@ -37,6 +44,13 @@ init takes effect at the next boot. Until then `deploy-tailscale.sh` starts the 
 
 ## Use
 
+In **Settings → Preferences → Network**, use **Sign in to Tailscale…** to open
+Tailscale in the browser. The button is also available while the daemon is
+starting. Use **Open sign-in again…** to reopen a pending browser sign-in.
+**Disconnect** pauses the connection while retaining its sign-in.
+**Sign out** removes the local sign-in. The same page shows active Linux
+tunnel interfaces and lets you scan for Wi-Fi or switch to a saved network.
+
 1. Open **LM Studio** below the Agent Angi prompt and choose **Sign in to Tailscale**. Approve it
    in the browser window with your Tailscale account. The panel shows the device as connected.
 2. On your computer, in LM Studio load a model, start the server and turn on **Serve on local
@@ -44,6 +58,8 @@ init takes effect at the next boot. Until then `deploy-tailscale.sh` starts the 
 3. Enter that computer's Tailscale name or address (for example `your-computer` or
    `100.x.y.z:1234`; the default port is 1234) and choose **Test and connect**. The test goes
    through the same relay builds use. Embedding models are not offered.
+   When LM Studio is active, ANGI checks that Tailscale is ready and the
+   model-list endpoint responds before starting a run.
 4. Choose **Use** to make LM Studio the one service Agent Angi builds with, then pick a model
    for each role.
 
@@ -62,3 +78,12 @@ ip route                                                           # unchanged b
   the service definition.
 * **Sign out.** `tailscale --socket=/run/tailscale/tailscaled.sock logout`, and remove the device
   from the Tailscale admin console.
+
+## Next image TODO
+
+- [ ] Extend the default Tailscale package beyond the Pi 4 and Pi 5 images.
+- [ ] Keep node state on the administrator-selected data volume. Cover both fresh setup
+  and reattachment of an existing data volume after an SD reflash. Leave the node signed out
+  until an administrator signs in through Agent Angi.
+- [ ] Test a Pi boot with and without a data volume, then verify sign-in, the loopback relay,
+  and connectivity after reboot. Verify that Ethernet SSH, DNS, and routes still work.

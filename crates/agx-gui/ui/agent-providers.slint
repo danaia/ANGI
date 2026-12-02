@@ -17,7 +17,11 @@ export global AgentProviders {
     in-out property <string> tailscale;
     in-out property <bool> tailscale-ready;
     in-out property <bool> tailscale-login;
+    in-out property <string> lmstudio-address;
     in-out property <[string]> models;
+    in-out property <[string]> model-labels;
+    in-out property <string> default-model;
+    in-out property <string> model-catalog-note;
     in-out property <string> orchestrator;
     in-out property <string> builder;
     in-out property <string> tester;
@@ -41,7 +45,7 @@ export global AgentProviders {
     }
     public function show(provider: string) {
         self.provider = provider; self.open = true; self.connected = self.ready[self.index-of(provider)];
-        self.models = []; self.status = "Checking connection…";
+        self.models = []; self.model-labels = []; self.default-model = ""; self.status = "Checking connection…";
         self.action(0, "");
     }
     public function toggle() {
@@ -57,12 +61,16 @@ component RoleModel inherits VerticalLayout {
     in property <int> index;
     spacing: 6px;
     AgentText { text: (root.label != "" ? root.label : root.role).to-uppercase(); color: Theme.ink; font-size: Theme.text-small; }
-    AgentText { text: root.selected == "" ? "OpenCode default" : root.selected; color: Theme.accent; font-size: Theme.text-small; wrap: word-wrap; }
-    Select {
-        model: AgentProviders.models;
+    AgentText {
+        text: root.selected == "" ? (AgentProviders.default-model == "" ? "OpenCode default" : "Default · " + AgentProviders.default-model)
+            : root.index < 0 ? "Unavailable · " + root.selected : root.selected;
+        color: Theme.accent; font-size: Theme.text-small; wrap: word-wrap;
+    }
+    picker := Select {
+        model: AgentProviders.model-labels;
         current-index: root.index;
         enabled: !AgentProviders.busy && AgentProviders.models.length > 0;
-        selected(value) => { AgentProviders.save(root.role, value); }
+        selected(_) => { AgentProviders.save(root.role, AgentProviders.models[picker.current-index]); }
     }
 }
 export component ProviderPanel inherits FocusScope {
@@ -125,9 +133,9 @@ export component ProviderPanel inherits FocusScope {
                         alignment: start; spacing: 12px;
                         AgentText { text: AgentProviders.tailscale; color: AgentProviders.tailscale-ready ? Theme.success : Theme.warning; font-size: Theme.text-small; wrap: word-wrap; }
                         if AgentProviders.tailscale-login: AgentButton { minimum: 36px; vertical-stretch: 0; label: "Sign in to Tailscale"; enabled: !AgentProviders.busy; activated => { AgentProviders.action(5, ""); } }
-                        AgentText { text: "In LM Studio, load a model, start the server and turn on Serve on local network. Then enter that computer's Tailscale name or address."; color: Theme.ink; font-size: Theme.text-small; wrap: word-wrap; }
-                        lm-endpoint := TextField { height: 36px; vertical-stretch: 0; placeholder-text: "your-computer or 100.x.y.z:1234"; }
-                        AgentButton { minimum: 36px; vertical-stretch: 0; label: AgentProviders.connected ? "Test and update" : "Test and connect"; enabled: !AgentProviders.busy && AgentProviders.tailscale-ready && lm-endpoint.text != ""; activated => { AgentProviders.action(6, lm-endpoint.text); } }
+                        AgentText { text: "In LM Studio, start the server and turn on Serve on local network. Enter that computer's Tailscale name or address to find its models."; color: Theme.ink; font-size: Theme.text-small; wrap: word-wrap; }
+                        lm-endpoint := TextField { height: 36px; vertical-stretch: 0; placeholder-text: "your-computer or 100.x.y.z:1234"; text <=> AgentProviders.lmstudio-address; }
+                        AgentButton { minimum: 36px; vertical-stretch: 0; label: AgentProviders.connected ? "Test and refresh models" : "Test and connect"; enabled: !AgentProviders.busy && AgentProviders.tailscale-ready && lm-endpoint.text != ""; activated => { AgentProviders.action(6, lm-endpoint.text); } }
                     }
                     if AgentProviders.connected && AgentProviders.active-index != AgentProviders.index-of(AgentProviders.provider): VerticalLayout {
                         alignment: start; spacing: 12px;
@@ -141,13 +149,16 @@ export component ProviderPanel inherits FocusScope {
                         && (!AgentProviders.busy || AgentProviders.models.length > 0): VerticalLayout {
                         alignment: start; spacing: 18px;
                         AgentText { text: "Models"; color: Theme.ink; font-size: Theme.text-title; font-weight: 600; }
+                        if AgentProviders.provider == "lmstudio": AgentText {
+                            text: AgentProviders.model-catalog-note; color: Theme.ink-muted; font-size: Theme.text-small; wrap: word-wrap;
+                        }
                         RoleModel { role: "os"; label: "Chat"; selected: AgentProviders.os-updates; index: AgentProviders.role-index[3]; }
                         RoleModel { role: "single"; label: "Single agent (OS and Project)"; selected: AgentProviders.single-agent; index: AgentProviders.role-index[4]; }
                         AgentText { text: "Swarm (OS and Project)"; color: Theme.ink; font-size: Theme.text-body; font-weight: 600; }
                         RoleModel { role: "orchestrator"; selected: AgentProviders.orchestrator; index: AgentProviders.role-index[0]; }
                         RoleModel { role: "builder"; selected: AgentProviders.builder; index: AgentProviders.role-index[1]; }
                         RoleModel { role: "tester"; selected: AgentProviders.tester; index: AgentProviders.role-index[2]; }
-                        AgentText { text: "Each choice is saved immediately. Existing agent sessions keep their current models."; color: Theme.ink; font-size: Theme.text-small; wrap: word-wrap; }
+                        AgentText { text: "Each choice is saved immediately and applies to new agent sessions."; color: Theme.ink; font-size: Theme.text-small; wrap: word-wrap; }
                     }
                 }
             }

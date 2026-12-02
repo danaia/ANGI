@@ -94,6 +94,11 @@ pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> Timer {
                     global.set_apple_address(address.into());
                 }
             }
+            if request["provider"] == "lmstudio" && global.get_lmstudio_address().is_empty() {
+                if let Some(address) = response["address"].as_str() {
+                    global.set_lmstudio_address(address.into());
+                }
+            }
             if let Some(status) = response["status"].as_str() { global.set_status(status.into()); }
             if let Some(tailscale) = response["tailscale"].as_object() {
                 let ready = tailscale.get("ready").and_then(Value::as_bool).unwrap_or(false);
@@ -108,7 +113,7 @@ pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> Timer {
                 if connected && global.get_provider() != "lmstudio" { global.set_watching(false); }
             }
             if let Some(models) = response["models"].as_array() {
-                global.set_models(ModelRc::new(VecModel::from(models.iter().filter_map(Value::as_str).map(Into::into).collect::<Vec<_>>())));
+                show_models(&global, models, &response);
             }
             if let Some(choices) = response["choices"].as_object() {
                 // Always reset every role, so a service with no choice never shows another service's model.
@@ -147,6 +152,31 @@ pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> Timer {
         }
     });
     timer
+}
+
+fn show_models(global: &AgentProviders<'_>, models: &[Value], response: &Value) {
+    let ids: Vec<_> = models.iter().filter_map(Value::as_str).collect();
+    let states = &response["model_states"];
+    let has_load_state = ids.iter().any(|id| matches!(states[*id].as_str(), Some("loaded" | "available")));
+    let labels: Vec<slint::SharedString> = ids.iter().map(|id| {
+        let name = id.strip_prefix("lmstudio/").unwrap_or(id);
+        match states[*id].as_str() {
+            Some("loaded") => format!("Loaded · {name}").into(),
+            Some("available") => format!("Available · {name}").into(),
+            Some("unknown") if has_load_state => format!("Load status unknown · {name}").into(),
+            _ => name.into(),
+        }
+    }).collect();
+    global.set_models(ModelRc::new(VecModel::from(ids.into_iter().map(Into::into).collect::<Vec<_>>())));
+    global.set_model_labels(ModelRc::new(VecModel::from(labels)));
+    let default_model = response["default_model"].as_str().unwrap_or("");
+    global.set_default_model(default_model.strip_prefix("lmstudio/").unwrap_or(default_model).into());
+    let note = if has_load_state {
+        "Load status reflects the last check. Available models can load on first use if Just-in-Time loading is enabled in LM Studio."
+    } else {
+        "This endpoint does not report load status. You can select any model it lists."
+    };
+    global.set_model_catalog_note(note.into());
 }
 
 /// Card state for Apple Intelligence, OpenAI and LM Studio, in the order the cards are shown.

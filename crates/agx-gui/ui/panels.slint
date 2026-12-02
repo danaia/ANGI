@@ -291,6 +291,7 @@ export component MemoryPanel inherits VerticalLayout {
             clicked => { root-meter.focus(); StorageView.check-cache(true); }
         }
     }
+    if Sys.sd-card-capacity != "": Row { label: "SD card capacity"; value: Sys.sd-card-capacity; }
     Hint { text: Math.round(Sys.disk-percent) + "% of the system drive used"; font-size: Theme.text-small; }
 }
 

@@ -38,6 +38,7 @@ mod app;
 mod build_notice;
 mod cpu_temperature;
 mod drivers;
+mod network;
 mod network_safety;
 mod night_light;
 #[cfg(test)]

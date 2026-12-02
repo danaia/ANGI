@@ -11,9 +11,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 import unittest.mock
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/agent"))
+import lmstudio
 import providers
 import models
 import session
+import solo
 
 
 class ProviderTests(unittest.TestCase):
@@ -235,6 +237,8 @@ class ProviderTests(unittest.TestCase):
                     self.assertEqual(list(config["models"]), ["qwen3-coder"])  # embedding models are not chat models
                     self.assertEqual(config["options"]["baseURL"], providers.tailnet.RELAY)
                     self.assertEqual(providers.lmstudio_config(), config)
+                    self.assertEqual(providers.Providers().status("lmstudio")["model_states"],
+                                     {"lmstudio/qwen3-coder": "unknown"})
                     server.body = b'{"data":[]}'
                     with self.assertRaises(ValueError):
                         providers.connect_lmstudio("other-pc")
@@ -246,15 +250,141 @@ class ProviderTests(unittest.TestCase):
             thread.join()
             server.server_close()
 
+    def test_lmstudio_preflight_handles_an_empty_http_reply(self):
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.server.paths.append(self.path)
+                if len(self.server.paths) <= self.server.drop_count:
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"data":[{"id":"coder"}]}')
+
+            def log_message(self, *_):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            server.paths = []
+            server.drop_count = 1
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                with patch.object(providers.tailnet, "state", return_value={"ready": True}), \
+                        patch.object(providers.tailnet, "target", return_value=("studio", 1234)), \
+                        patch.object(providers.tailnet, "RELAY", f"http://127.0.0.1:{server.server_port}/v1"), \
+                        patch.object(lmstudio.time, "sleep"):
+                    lmstudio.ensure_ready()
+                    self.assertEqual(server.paths, ["/v1/models", "/v1/models"])
+                    server.drop_count = 4
+                    with self.assertRaisesRegex(RuntimeError, "LM Studio did not return a model list"):
+                        lmstudio.ensure_ready()
+                    self.assertEqual(len(server.paths), 4)
+                with patch.object(providers.tailnet, "state", return_value={"ready": False, "text": "Tailscale is starting…"}):
+                    with self.assertRaisesRegex(RuntimeError, "Tailscale is starting"):
+                        lmstudio.ensure_ready()
+                    self.assertEqual(len(server.paths), 4)
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def test_lmstudio_native_catalog_and_role_models(self):
+        payload = {"models": [
+            {"type": "llm", "key": "publisher/downloaded", "loaded_instances": []},
+            {"type": "llm", "key": "publisher/active", "loaded_instances": [{"id": "loaded-alias"}]},
+            {"type": "embedding", "key": "publisher/vector", "loaded_instances": [{"id": "vector"}]},
+            {"type": "decision", "key": "classifier", "loaded_instances": []},
+        ]}
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.server.requests.append(self.path)
+                body = json.dumps(payload).encode()
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            server.requests = []
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                with tempfile.TemporaryDirectory() as temporary, \
+                        patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary, "XDG_STATE_HOME": temporary}), \
+                        patch.object(providers.tailnet, "TARGET", Path(temporary) / "lmstudio-target"), \
+                        patch.object(providers.tailnet, "RELAY", f"http://127.0.0.1:{server.server_port}/v1"), \
+                        patch.object(providers.tailnet, "state", return_value={"ready": True}):
+                    providers.connect_lmstudio("my-studio")
+                    self.assertEqual(server.requests, ["/api/v1/models"])
+                    status = providers.Providers().use("lmstudio")
+                    self.assertEqual(status["model_states"], {"lmstudio/publisher/active": "loaded",
+                                     "lmstudio/loaded-alias": "loaded", "lmstudio/publisher/downloaded": "available"})
+                    choices = {"orchestrator": "lmstudio/loaded-alias", "builder": "lmstudio/publisher/downloaded",
+                               "tester": "lmstudio/publisher/active", "single": "lmstudio/publisher/downloaded"}
+                    for role, model in choices.items():
+                        models.save(role, model)
+                    payload["models"][0]["loaded_instances"] = [{"id": "publisher/downloaded"}]
+                    providers.connect_lmstudio("my-studio")
+                    status = providers.Providers().status("lmstudio")
+                    self.assertEqual(status["model_states"]["lmstudio/publisher/downloaded"], "loaded")
+                    self.assertEqual(status["choices"], choices)
+                    with patch.object(session, "ASSETS", Path(__file__).resolve().parents[1] / "apps/agent"):
+                        swarm_config = json.loads(session.role_config())
+                        single_config = json.loads(solo.config(None, ""))
+                    for role in models.ROLES:
+                        self.assertEqual(swarm_config["agent"][f"angi-{role}"]["model"], choices[role])
+                    self.assertEqual(single_config["agent"]["angi-single"]["model"], choices["single"])
+                    self.assertEqual(single_config["model"], "lmstudio/loaded-alias")
+                    self.assertNotIn("angi_model_states", single_config["provider"]["lmstudio"])
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def test_lmstudio_legacy_catalog_load_state(self):
+        payload = {"data": [
+            {"type": "vlm", "id": "vision", "state": "loaded"},
+            {"type": "llm", "id": "chat", "state": "not-loaded"},
+            {"type": "embeddings", "id": "vector", "state": "loaded"},
+        ]}
+        self.assertEqual(lmstudio.legacy_models(payload), {"vision": "loaded", "chat": "available"})
+
+    def test_lmstudio_does_not_route_the_relay_back_to_angi(self):
+        node = {"DNSName": "angi-2.example.ts.net.", "TailscaleIPs": ["100.64.1.2"]}
+        status = unittest.mock.Mock(stdout=json.dumps({"BackendState": "Running", "Self": node}))
+        with patch.object(tailnet := providers.tailnet, "run", return_value=status), \
+                patch.object(tailnet, "shielded", return_value=True), \
+                patch.object(tailnet.Path, "exists", return_value=True), \
+                patch.object(tailnet, "set_target") as set_target:
+            for address in ("angi-2", "angi-2.example.ts.net:1234", "100.64.1.2", "127.0.0.1"):
+                with self.subTest(address=address), self.assertRaisesRegex(ValueError, "own address"):
+                    providers.connect_lmstudio(address)
+            set_target.assert_not_called()
+
     def test_tailscale_sign_in_returns_only_the_tailscale_login_page(self):
-        def result(out, err=""):
-            return unittest.mock.Mock(stdout=out, stderr=err)
+        def result(out, err="", code=0):
+            return unittest.mock.Mock(stdout=out, stderr=err, returncode=code)
         with patch.object(providers.tailnet, "run", return_value=result("", "\nTo authenticate, visit:\n\n\thttps://login.tailscale.com/a/abc123\n")):
             self.assertEqual(providers.tailnet.login(), "https://login.tailscale.com/a/abc123")
         with patch.object(providers.tailnet, "run", return_value=result("Success.")):
             self.assertIsNone(providers.tailnet.login())  # already signed in: nothing to approve
         with patch.object(providers.tailnet, "run", side_effect=[result("visit https://evil.example/a/x"), result('{"AuthURL":"https://evil.example/a/x"}')]):
             self.assertIsNone(providers.tailnet.login())
+
+    def test_tailscale_settings_reopens_pending_startup_sign_in(self):
+        url = "https://login.tailscale.com/a/pending"
+        status = unittest.mock.Mock(stdout=json.dumps({"BackendState": "Starting", "AuthURL": url}))
+        timeout = unittest.mock.Mock(stdout="", stderr="", returncode=1)
+        with patch.object(providers.tailnet, "run", side_effect=[timeout, status, status]), \
+                patch.object(providers.tailnet.Path, "exists", return_value=True):
+            result = providers.tailnet.settings("login")
+        self.assertEqual(result["url"], url)
+        self.assertTrue(result["login"])
+        self.assertEqual(result["text"], "Approve the sign-in in your browser.")
+        with patch.object(providers.tailnet, "run", side_effect=[timeout, unittest.mock.Mock(stdout='{"BackendState":"Starting"}')]):
+            with self.assertRaisesRegex(RuntimeError, "could not open sign-in"):
+                providers.tailnet.settings("login")
 
     def test_panel_says_it_is_waiting_only_while_a_sign_in_is_pending(self):
         service = providers.Providers()
@@ -302,7 +432,10 @@ class ProviderTests(unittest.TestCase):
         self.assertIn("angi.tail1234.ts.net", state("Running", Self={"DNSName": "angi.tail1234.ts.net."})["text"])
         self.assertEqual((state("NeedsLogin")["ready"], state("NeedsLogin")["login"]), (False, True))
         self.assertTrue(state("Stopped")["login"])
-        self.assertFalse(state("Starting")["login"])
+        self.assertTrue(state("Starting")["login"])
+        self.assertTrue(state("Starting", AuthURL="https://login.tailscale.com/a/pending")["pending"])
+        self.assertFalse(state("NeedsMachineAuth")["login"])
+        self.assertIn("approve this device", state("NeedsMachineAuth")["text"])
 
 
 if __name__ == "__main__":

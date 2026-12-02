@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
+import lmstudio
 import tailnet
 from messaging import ROLES
 from models import ALL_ROLES, activate, active, atomic_write, save, selections
@@ -73,12 +74,15 @@ class Providers:
 
     def status(self, provider):
         if provider == "lmstudio":
-            config = lmstudio_config()
+            config = read_local_config("lmstudio")
             where = tailnet.target()
+            choices = selections("lmstudio")
+            models = ["lmstudio/" + key for key in config.get("models", {})]
+            states = config.get("angi_model_states", {})
             if not config:
                 text = "Run LM Studio on your computer and reach it privately over Tailscale. Sign in to Tailscale below, then enter your computer's Tailscale name or address."
             elif active() == "lmstudio":
-                text = "In use. " + ("Changes apply to new builds." if selections("lmstudio") else "Choose a model for each role; until you do, new builds use OpenCode's default model.")
+                text = "In use. Model choices apply to new runs."
             else:
                 text = "Connected. Use it to make it the one service Agent Angi builds with."
             if config and where:
@@ -88,7 +92,11 @@ class Providers:
                 self.tailscale_waiting = False
             elif self.tailscale_waiting and network["login"]:
                 network["text"] = "Waiting for you to approve the sign-in in the browser window…"
-            return {"connected": bool(config), "active": active() == "lmstudio" and bool(config), "models": ["lmstudio/" + key for key in config.get("models", {})], "status": text, "choices": selections("lmstudio"), "tailscale": network}
+            return {"connected": bool(config), "active": active() == "lmstudio" and bool(config),
+                    "models": models, "model_states": {model: states.get(model.split("/", 1)[1], "unknown") for model in models},
+                    "status": text, "choices": choices, "tailscale": network,
+                    "address": f"{where[0]}:{where[1]}" if where else "",
+                    "default_model": models[0] if models else ""}
         if provider == "apple":
             config = apple_config()
             endpoint = apple_endpoint(config)
@@ -181,9 +189,20 @@ def overview(apple_health=("", False)):
     return cards
 
 
-def local_config(service):
-    path = Path(os.environ["XDG_CONFIG_HOME"]) / f"opencode/angi-{service}.json"
+def local_config_path(service):
+    return Path(os.environ["XDG_CONFIG_HOME"]) / f"opencode/angi-{service}.json"
+
+
+def read_local_config(service):
+    path = local_config_path(service)
     return json.loads(path.read_text()) if path.exists() else {}
+
+
+def local_config(service):
+    config = read_local_config(service)
+    if service == "lmstudio":
+        config.pop("angi_model_states", None)
+    return config
 
 
 def apple_config():
@@ -236,29 +255,7 @@ def parse_lmstudio(address):
 
 def connect_lmstudio(address):
     host, port = parse_lmstudio(address)
-    if not tailnet.state()["ready"]:
-        raise ValueError("Sign in to Tailscale first.")
-    previous = tailnet.target()
-    tailnet.set_target(host, port)
-    try:
-        # The test uses the same loopback relay as builds do, so it proves the whole path.
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(tailnet.RELAY + "/models", timeout=20) as response:
-            data = json.load(response)
-    except (OSError, ValueError):
-        if previous:
-            tailnet.set_target(*previous)
-        raise ValueError(f"Could not reach LM Studio at {host}:{port} over Tailscale. In LM Studio, load a model, start the server and turn on Serve on local network, then check the address.")
-    identifiers = [item["id"] for item in data.get("data", []) if isinstance(item.get("id"), str) and item["id"] and "embed" not in item["id"].lower()]
-    if not identifiers:
-        if previous:
-            tailnet.set_target(*previous)
-        raise ValueError("LM Studio returned no chat models. Load a model in LM Studio first.")
-    config = {"npm": "@ai-sdk/openai-compatible", "name": "LM Studio", "options": {"baseURL": tailnet.RELAY}, "models": {key: {"name": key} for key in identifiers}}
-    path = Path(os.environ["XDG_CONFIG_HOME"]) / "opencode/angi-lmstudio.json"
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    atomic_write(path, config)
-    return config
+    return lmstudio.connect(host, port, local_config_path("lmstudio"))
 
 
 def apple_model_ids(endpoint, timeout):

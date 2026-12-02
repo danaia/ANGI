@@ -23,6 +23,10 @@ define AGX_AGENT_BUILD_CMDS
 endef
 
 define AGX_AGENT_INSTALL_TARGET_CMDS
+	test -n "$(wildcard $(TARGET_DIR)/usr/lib/python$(PYTHON3_VERSION_MAJOR)/lib-dynload/zlib.*.so)" || { \
+		echo "ANGI agent requires Python zlib. Run the Buildroot python3-reconfigure target and retry." >&2; \
+		exit 1; \
+	}
 	$(INSTALL) -D -m0755 $(@D)/herdr $(TARGET_DIR)/usr/bin/herdr
 	$(INSTALL) -D -m0755 $(@D)/angi-root $(TARGET_DIR)/usr/bin/angi-root
 	$(INSTALL) -D -m0755 $(AGX_AGENT_ASSETS)/agent.sh $(TARGET_DIR)/usr/bin/agent

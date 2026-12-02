@@ -1,0 +1,7 @@
+config BR2_PACKAGE_AGX_TAILSCALE
+	bool "Tailscale for ANGI"
+	depends on BR2_aarch64
+	select BR2_PACKAGE_CA_CERTIFICATES
+	help
+	  Pinned ARM64 Tailscale CLI and daemon with the ANGI
+	  userspace service and loopback LM Studio relay.

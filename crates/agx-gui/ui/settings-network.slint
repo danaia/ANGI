@@ -1,0 +1,178 @@
+import { Theme, Heading2, Title, Hint, Button, ButtonVariant, Divider, Select, TextField } from "pebble/pebble.slint";
+import { ScrollView } from "std-widgets.slint";
+import { WifiChoice } from "first-boot.slint";
+
+export global NetworkSettings {
+    in-out property <bool> active;
+    in-out property <bool> wifi-available;
+    in-out property <bool> wifi-busy;
+    in-out property <bool> wifi-connected;
+    in-out property <string> wifi-status: "Checking Wi-Fi…";
+    in-out property <string> wifi-message;
+    in-out property <string> country: "US";
+    in-out property <[string]> nearby;
+    in-out property <[WifiChoice]> choices;
+    in-out property <[string]> saved;
+    in-out property <[int]> saved-ids;
+    in-out property <string> tailscale-status: "Checking Tailscale…";
+    in-out property <string> tailscale-state;
+    in-out property <bool> tailscale-login;
+    in-out property <bool> tailscale-pending;
+    in-out property <bool> tailscale-busy;
+    in-out property <string> vpn-status;
+    callback scan(string);
+    callback connect(string, int, string, int, string, bool);
+    callback use-saved(int);
+    callback disconnect-wifi();
+    callback tailscale-action(string);
+}
+
+export component NetworkPage inherits Rectangle {
+    in property <bool> compact;
+    callback pointer-moved(length, length);
+    public function focus-first() { scan.focus(); }
+    property <int> nearby-index: -1;
+    property <int> saved-index: -1;
+    property <bool> manual;
+    property <int> security: 1;
+    property <string> ssid;
+    property <string> password;
+    property <bool> nearby-valid: root.nearby-index >= 0 && root.nearby-index < NetworkSettings.choices.length;
+    property <int> selected-security: root.manual ? root.security
+        : root.nearby-valid ? NetworkSettings.choices[root.nearby-index].security : -1;
+    property <bool> needs-password: root.selected-security == 1 || root.selected-security == 2;
+
+    ScrollView {
+        width: parent.width;
+        height: parent.height;
+        content-width: self.width;
+        VerticalLayout {
+            alignment: start;
+            padding: root.compact ? Theme.space-4 : Theme.space-8;
+            spacing: Theme.space-3;
+            Heading2 { text: "Network"; }
+            Title { text: "Wi-Fi"; }
+            Hint { text: NetworkSettings.wifi-status; wrap: word-wrap; }
+            Hint { text: "Wi-Fi country code"; }
+            HorizontalLayout {
+                spacing: Theme.space-2;
+                TextField {
+                    accessible-label: "Wi-Fi country code";
+                    text <=> NetworkSettings.country;
+                    enabled: NetworkSettings.wifi-available && !NetworkSettings.wifi-busy;
+                    pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                }
+                scan := Button {
+                    text: "Scan networks";
+                    enabled: NetworkSettings.wifi-available && !NetworkSettings.wifi-busy;
+                    clicked => { root.nearby-index = -1; root.password = ""; NetworkSettings.scan(NetworkSettings.country); }
+                    pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                }
+            }
+            if !root.manual && NetworkSettings.nearby.length > 0: Hint { text: "Nearby networks"; }
+            if !root.manual && NetworkSettings.nearby.length > 0: Select {
+                accessible-label: "Nearby Wi-Fi networks";
+                model: NetworkSettings.nearby;
+                current-index <=> root.nearby-index;
+                enabled: !NetworkSettings.wifi-busy;
+                selected => { root.password = ""; }
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            if NetworkSettings.wifi-available: Button {
+                text: root.manual ? "Show nearby networks" : "Enter a network name";
+                enabled: !NetworkSettings.wifi-busy;
+                clicked => { root.manual = !root.manual; root.password = ""; }
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            if root.manual: TextField {
+                accessible-label: "Wi-Fi network name";
+                placeholder-text: "Network name (SSID)";
+                text <=> root.ssid;
+                enabled: !NetworkSettings.wifi-busy;
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            if root.manual: Select {
+                accessible-label: "Wi-Fi security";
+                model: ["Open", "WPA / WPA2", "WPA3", "Enhanced open"];
+                current-index <=> root.security;
+                enabled: !NetworkSettings.wifi-busy;
+                selected => { root.password = ""; }
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            if root.needs-password: TextField {
+                accessible-label: "Wi-Fi password";
+                placeholder-text: "Wi-Fi password";
+                input-type: InputType.password;
+                text <=> root.password;
+                enabled: !NetworkSettings.wifi-busy;
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            if root.manual || root.nearby-valid: Button {
+                text: "Connect and save";
+                variant: ButtonVariant.primary;
+                enabled: NetworkSettings.wifi-available && !NetworkSettings.wifi-busy
+                    && (!root.manual || root.ssid != "") && (!root.needs-password || root.password != "");
+                clicked => {
+                    NetworkSettings.connect(NetworkSettings.country, root.nearby-index, root.ssid,
+                        root.selected-security, root.password, root.manual);
+                    root.password = "";
+                }
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            if NetworkSettings.saved.length > 0: Hint { text: "Saved networks"; }
+            if NetworkSettings.saved.length > 0: Select {
+                accessible-label: "Saved Wi-Fi networks";
+                model: NetworkSettings.saved;
+                current-index <=> root.saved-index;
+                enabled: NetworkSettings.wifi-available && !NetworkSettings.wifi-busy;
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            HorizontalLayout {
+                spacing: Theme.space-2;
+                if root.saved-index >= 0 && root.saved-index < NetworkSettings.saved-ids.length: Button {
+                    text: "Use saved network";
+                    enabled: NetworkSettings.wifi-available && !NetworkSettings.wifi-busy;
+                    clicked => { NetworkSettings.use-saved(NetworkSettings.saved-ids[root.saved-index]); }
+                    pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                }
+                if NetworkSettings.wifi-connected: Button {
+                    text: "Disconnect Wi-Fi";
+                    enabled: !NetworkSettings.wifi-busy;
+                    clicked => { NetworkSettings.disconnect-wifi(); }
+                    pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                }
+            }
+            if NetworkSettings.wifi-message != "": Hint { text: NetworkSettings.wifi-message; wrap: word-wrap; }
+            Divider {}
+            Title { text: "Tailscale"; }
+            Hint { text: "Private access for Agent Angi’s LM Studio connection."; wrap: word-wrap; }
+            Hint { text: NetworkSettings.tailscale-status; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: Theme.space-2;
+                if NetworkSettings.tailscale-login: Button {
+                    text: NetworkSettings.tailscale-pending ? "Open sign-in again…"
+                        : NetworkSettings.tailscale-state == "Stopped" ? "Connect" : "Sign in to Tailscale…";
+                    variant: ButtonVariant.primary;
+                    enabled: !NetworkSettings.tailscale-busy;
+                    clicked => { NetworkSettings.tailscale-action("login"); }
+                    pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                }
+                if NetworkSettings.tailscale-state == "Running": Button {
+                    text: "Disconnect";
+                    enabled: !NetworkSettings.tailscale-busy;
+                    clicked => { NetworkSettings.tailscale-action("down"); }
+                    pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                }
+                if NetworkSettings.tailscale-state == "Running" || NetworkSettings.tailscale-state == "Stopped": Button {
+                    text: "Sign out";
+                    enabled: !NetworkSettings.tailscale-busy;
+                    clicked => { NetworkSettings.tailscale-action("logout"); }
+                    pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                }
+            }
+            Divider {}
+            Title { text: "Other VPN activity"; }
+            Hint { text: NetworkSettings.vpn-status; wrap: word-wrap; }
+        }
+    }
+}

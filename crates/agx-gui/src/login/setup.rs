@@ -1,12 +1,12 @@
 //! First-run setup in the greeter, before the first administrator signs in.
 use crate::drivers::provision as drivers;
-mod wifi;
+use crate::network::wifi;
 
 use crate::{GreeterSetup, LoginWindow, WifiChoice};
 use agx_net::Request;
 use agx_profile::{Save, service};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 const RESUME_DRIVERS: &str = "/etc/agx/setup-driver-resume";
@@ -14,51 +14,15 @@ const RESUME_DRIVERS: &str = "/etc/agx/setup-driver-resume";
 pub(super) fn install(ui: &LoginWindow) -> Timer {
     let page = ui.global::<GreeterSetup>();
     page.set_step(-1);
-    let weak = ui.as_weak();
-    page.on_scan(move |country| {
-        let Some(ui) = weak.upgrade() else { return };
-        if start(&ui, 1, "Scanning for Wi-Fi networks…") {
-            let country = country.to_string();
-            let page = ui.global::<GreeterSetup>();
-            page.set_networks(ModelRc::default());
-            page.set_wifi_choices(ModelRc::default());
-            let weak = ui.as_weak();
-            std::thread::spawn(move || {
-                let outcome = wifi::scan(country);
-                let _ = weak.upgrade_in_event_loop(move |ui| {
-                    let page = ui.global::<GreeterSetup>();
-                    page.set_busy(false);
-                    page.set_status("".into());
-                    match outcome {
-                        Ok(rows) => {
-                            let status = if rows.is_empty() {
-                                "No networks found. Scan again or enter the network name."
-                            } else {
-                                "Choose a network."
-                            };
-                            page.set_status(status.into());
-                            page.set_wifi_choices(model(rows.iter().map(|row| WifiChoice {
-                                id: row.ssid_hex.as_str().into(),
-                                security: wifi::security_index(row.security),
-                            })));
-                            page.set_networks(model(rows.iter().map(|row| {
-                                SharedString::from(format!(
-                                    "{} · {}",
-                                    row.ssid,
-                                    row.security.label()
-                                ))
-                            })));
-                        }
-                        Err(error) => page.set_error(error.into()),
-                    }
-                });
-            });
-        }
-    });
-
+    let countries = wifi::countries();
+    page.set_country_codes(model(countries.iter().map(|(code, _)| (*code).into())));
+    page.set_country_names(model(countries.iter().map(|(code, name)| format!("{name} ({code})").into())));
     let weak = ui.as_weak();
     page.on_connect(move |country, picked, ssid, security, password, hidden| {
         let Some(ui) = weak.upgrade() else { return };
+        if ui.global::<GreeterSetup>().get_discovering() {
+            return;
+        }
         let (ssid_hex, security) = if picked < 0 {
             (agx_net::hex(ssid.as_bytes()), wifi::security(security))
         } else {
@@ -184,6 +148,7 @@ pub(super) fn install(ui: &LoginWindow) -> Timer {
     // An administrator created through USB setup or the TUI also completes desktop setup.
     let timer = Timer::default();
     let weak = ui.as_weak();
+    let mut next_discovery = Instant::now();
     timer.start(TimerMode::Repeated, Duration::from_secs(1), move || {
         let Some(ui) = weak.upgrade() else { return };
         let page = ui.global::<GreeterSetup>();
@@ -221,8 +186,50 @@ pub(super) fn install(ui: &LoginWindow) -> Timer {
             }
             Err(_) => {}
         }
+        if Instant::now() >= next_discovery && discover_wifi(&ui) {
+            next_discovery = Instant::now() + Duration::from_secs(3);
+        }
     });
     timer
+}
+
+fn discover_wifi(ui: &LoginWindow) -> bool {
+    let page = ui.global::<GreeterSetup>();
+    if page.get_step() != 1
+        || page.get_busy()
+        || page.get_discovering()
+        || page.get_hidden_network()
+        || page.get_wifi_choices().row_count() != 0
+    {
+        return false;
+    }
+    let country = page.get_country_code();
+    page.set_discovering(true);
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let result = wifi::first_boot_scan(country.as_str());
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let page = ui.global::<GreeterSetup>();
+            page.set_discovering(false);
+            if page.get_step() != 1 || page.get_country_code() != country {
+                return;
+            }
+            // An empty scan or unavailable service leaves discovery active and lets the timer retry.
+            let Ok(rows) = result else { return };
+            if rows.is_empty() {
+                return;
+            }
+            page.set_wifi_choices(model(rows.iter().map(|row| WifiChoice {
+                id: row.ssid_hex.as_str().into(),
+                security: wifi::security_index(row.security),
+                signal_dbm: row.signal_dbm,
+            })));
+            page.set_networks(model(rows.iter().map(|row| {
+                format!("{} · {} · {} dBm", row.ssid, row.security.label(), row.signal_dbm).into()
+            })));
+        });
+    });
+    true
 }
 
 fn model<T: Clone + 'static>(values: impl Iterator<Item = T>) -> ModelRc<T> {

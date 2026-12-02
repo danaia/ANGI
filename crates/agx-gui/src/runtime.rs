@@ -24,7 +24,7 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
             graphics::wayland_workspaces::mark_desktop_opaque(&ui);
         }
     }
-    graphics::attach_input(&ui);
+    graphics::attach_input(&ui, |ui| ui.set_draw_cursor(true));
     let _settings_save = crate::settings::install(&ui);
     let _sound_watch = crate::sound::install(&ui);
     let _process_watch = crate::memory_processes::install(&ui);
@@ -207,6 +207,7 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let _terminal_watch = terminal::install(&ui, &app);
     let _browser_watch = browser::install(&ui, &app);
     let _provider_watch = crate::agent_providers::install(&ui, &app);
+    let _network_watch = crate::network::install(&ui, &app);
     let _chat_watch = crate::agent_chat::install(&ui, &attachments);
     let _voice_watch = crate::agent_voice::install(&ui);
     let _history_watch = crate::agent_history::install(&ui, &app);

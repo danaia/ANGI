@@ -129,7 +129,11 @@ export component LoginWindow inherits Window {
         width: parent.width;
         height: parent.height;
         pointer-event(event) => { root.track(self.mouse-x, self.mouse-y); }
-        if GreeterSetup.step != 0: FirstBootPanel { width: parent.width; height: parent.height; }
+        if GreeterSetup.step != 0: FirstBootPanel {
+            width: parent.width;
+            height: parent.height;
+            pointer-moved(x, y) => { root.track(x, y); }
+        }
         Rectangle {
             visible: GreeterSetup.step == 0;
             width: min(440px, parent.width - Theme.space-12);

@@ -12,6 +12,9 @@ use drm::buffer::Buffer;
 use drm::control::Device;
 use i_slint_core::platform::PlatformError;
 
+mod cursor_flip;
+use cursor_flip::CursorFlip;
+
 // Wrapped needed because gbm::Device<T> wants T to be sized.
 #[derive(Clone)]
 pub struct SharedFd(Rc<OwnedFd>);
@@ -58,6 +61,7 @@ pub struct DrmOutput {
     crtc: drm::control::crtc::Handle,
     last_buffer: Cell<Option<Box<dyn Buffer>>>,
     page_flip_state: Rc<RefCell<PageFlipState>>,
+    cursor_flip: CursorFlip,
     /// See [`Self::present_framebuffer_after`].
     #[cfg(skia_wgpu_30)]
     fenced_flips: Cell<FencedFlips>,
@@ -244,6 +248,7 @@ impl DrmOutput {
             crtc,
             last_buffer: Cell::default(),
             page_flip_state: Default::default(),
+            cursor_flip: Default::default(),
             #[cfg(skia_wgpu_30)]
             fenced_flips: Default::default(),
         })
@@ -387,8 +392,8 @@ impl DrmOutput {
         buffer_to_keep_alive: Option<Box<dyn Buffer>>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if !matches!(*self.page_flip_state.borrow(), PageFlipState::NoFrameBufferPosted) {
-            self.drm_device
-                .page_flip(self.crtc, framebuffer_handle, drm::control::PageFlipFlags::EVENT, None)
+            self.cursor_flip
+                .post(&self.drm_device, self.crtc, framebuffer_handle)
                 .map_err(|e| format!("Error presenting framebuffer on screen: {e}"))?;
 
             *self.page_flip_state.borrow_mut() = PageFlipState::WaitingForPageFlip {

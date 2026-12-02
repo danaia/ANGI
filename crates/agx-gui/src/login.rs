@@ -14,7 +14,7 @@ pub fn run(preview: bool) -> Result<(), Box<dyn std::error::Error>> {
         return Err("The login screen must be started by agx-init".into());
     }
     let ui = LoginWindow::new()?;
-    graphics::attach_input(&ui);
+    graphics::attach_input(&ui, |ui| ui.set_draw_cursor(true));
     ui.set_draw_cursor(graphics::draw_cursor());
     let _setup = (!preview).then(|| setup::install(&ui));
     let _security = (!preview).then(|| crate::security::watch(&ui, || true));

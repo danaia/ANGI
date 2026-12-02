@@ -32,6 +32,11 @@ if [[ ! -d "$SOURCE" ]]; then
 fi
 [[ "$ACTION" == prepare ]] && exit 0
 build_options=()
+overlays="$ROOT/buildroot/board/agx/rootfs-overlay"
+if [[ $BOARD == rpi4 || $BOARD == rpi5 ]]; then
+    overlays+=" $ROOT/buildroot/board/agx/pi-sd-overlay"
+fi
+board_overlay="$ROOT/buildroot/board/agx/$BOARD/rootfs-overlay"
 if [[ ${AGX_GENERIC_ISO:-0} == 1 || -f "$OUTPUT/.generic-iso" ]]; then
     [[ ( $BOARD == rpi5 || $BOARD == rpi4 || $BOARD == rpizero2w ||
          $BOARD == x86-desktop || $BOARD == x86-amd ) && -n ${AGX_BUILD_OUTPUT:-} ]] || {
@@ -40,8 +45,9 @@ if [[ ${AGX_GENERIC_ISO:-0} == 1 || -f "$OUTPUT/.generic-iso" ]]; then
     }
     mkdir -p -- "$OUTPUT"
     touch -- "$OUTPUT/.generic-iso"
-    overlays="$ROOT/buildroot/board/agx/rootfs-overlay"
-    if [[ $FIRMWARE_DIR/rootfs-overlay != "$overlays" && -d $FIRMWARE_DIR/rootfs-overlay ]]; then
+    if [[ -d $board_overlay ]]; then
+        overlays+=" $board_overlay"
+    elif [[ $FIRMWARE_DIR != "$ROOT/buildroot/board/agx" && -d $FIRMWARE_DIR/rootfs-overlay ]]; then
         overlays+=" $FIRMWARE_DIR/rootfs-overlay"
     fi
     build_options+=("BR2_ROOTFS_OVERLAY=$overlays")
@@ -54,9 +60,8 @@ else
         exit 1
     fi
     local_overlay="$OUTPUT/.ssh-overlay"
-    overlays="$ROOT/buildroot/board/agx/rootfs-overlay"
-    if [[ -d $ROOT/buildroot/board/agx/$BOARD/rootfs-overlay ]]; then
-        overlays+=" $ROOT/buildroot/board/agx/$BOARD/rootfs-overlay"
+    if [[ -d $board_overlay ]]; then
+        overlays+=" $board_overlay"
     fi
     build_options+=("BR2_ROOTFS_OVERLAY=$overlays $local_overlay")
     install -d -m 700 "$local_overlay/root/.ssh"
@@ -119,7 +124,26 @@ case "$ACTION" in
             fi
         fi
         if grep -q '^BR2_PACKAGE_AGX_AGENT=y$' "$OUTPUT/.config"; then
+            # Buildroot can reuse a Python installation configured before ANGI enabled zlib.
+            if [[ -x "$OUTPUT/target/usr/bin/python3" ]] &&
+                ! compgen -G "$OUTPUT/target/usr/lib/python3.*/lib-dynload/zlib.*.so" >/dev/null; then
+                brmake "BR2_JLEVEL=${JOBS:-8}" python3-reconfigure
+            fi
             brmake "BR2_JLEVEL=${JOBS:-8}" agx-agent-rebuild
+        fi
+        if [[ $BOARD == rpi4 || $BOARD == rpi5 ]]; then
+            # Refresh cached packages that were installed before SD root expansion.
+            if [[ -x "$OUTPUT/target/sbin/mke2fs" && ! -x "$OUTPUT/target/sbin/resize2fs" ]]; then
+                brmake "BR2_JLEVEL=${JOBS:-8}" e2fsprogs-reconfigure
+            fi
+            if [[ ! -x "$OUTPUT/target/usr/sbin/partx" ]] &&
+                compgen -G "$OUTPUT/build/util-linux-*/.stamp_target_installed" >/dev/null; then
+                brmake "BR2_JLEVEL=${JOBS:-8}" util-linux-reconfigure
+            fi
+            # Reinstall the local service scripts when reusing the pinned archive.
+            if compgen -G "$OUTPUT/build/agx-tailscale-*/.stamp_target_installed" >/dev/null; then
+                brmake "BR2_JLEVEL=${JOBS:-8}" agx-tailscale-reinstall
+            fi
         fi
         if grep -q '^BR2_PACKAGE_AGX_WEB=y$' "$OUTPUT/.config"; then
             brmake "BR2_JLEVEL=${JOBS:-8}" agx-web-rebuild

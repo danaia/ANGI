@@ -1,6 +1,6 @@
-use crate::{ComponentHandle, LoginWindow, SessionMode, Theme};
+use crate::{ComponentHandle, GreeterSetup, LoginWindow, SessionMode, Theme, WifiChoice};
 use slint::{
-    LogicalPosition, PhysicalSize, SharedString,
+    LogicalPosition, ModelRc, PhysicalSize, SharedString, VecModel,
     platform::{
         Key, Platform, PlatformError, PointerEventButton, WindowAdapter, WindowEvent,
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
@@ -31,6 +31,51 @@ fn item_named(item: ItemRc, label: &str) -> Option<ItemRc> {
         }
     }
     None
+}
+
+#[test]
+fn first_boot_picker_selects_the_strongest_network_when_results_arrive() {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(TestPlatform(window.clone()))).unwrap();
+    let ui = LoginWindow::new().unwrap();
+    ui.show().unwrap();
+    let root = || ItemRc::new_root(WindowInner::from_pub(ui.window()).component());
+    let page = ui.global::<GreeterSetup>();
+    for (width, height) in [(640, 400), (1280, 720)] {
+        for dark in [false, true] {
+            ui.window().set_size(PhysicalSize::new(width, height));
+            ui.global::<Theme>().set_dark(dark);
+            page.set_networks(ModelRc::default());
+            page.set_wifi_choices(ModelRc::default());
+            page.set_step(1);
+            let render = || {
+                window.request_redraw();
+                window.draw_if_needed(|renderer| {
+                    let mut pixels = vec![slint::Rgb8Pixel::default(); (width * height) as usize];
+                    renderer.render(&mut pixels, width as usize);
+                });
+            };
+            render();
+            let picker = || item_named(root(), "Nearby Wi-Fi networks").unwrap();
+            assert_eq!(picker().accessible_string_property(A11y::Enabled).as_deref(), Some("false"));
+            assert_eq!(picker().accessible_string_property(A11y::Value).as_deref(),
+                Some("Looking for nearby networks…"));
+
+            page.set_wifi_choices(ModelRc::new(VecModel::from(vec![
+                WifiChoice { id: "61".into(), security: 1, signal_dbm: -60 },
+                WifiChoice { id: "62".into(), security: 0, signal_dbm: -82 },
+            ])));
+            page.set_networks(ModelRc::new(VecModel::from(vec![
+                "Home · WPA2 · -60 dBm".into(),
+                "Guest · Open · -82 dBm".into(),
+            ])));
+            render();
+            assert_eq!(picker().accessible_string_property(A11y::Value).as_deref(),
+                Some("Home · WPA2 · -60 dBm"));
+            let signal = item_named(root(), "Wi-Fi signal quality").unwrap();
+            assert_eq!(signal.accessible_string_property(A11y::Value).as_deref(), Some("80%"));
+        }
+    }
 }
 
 #[test]

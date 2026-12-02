@@ -1,0 +1,117 @@
+#!/usr/bin/python3
+"""Grow the Pi SD image's ext4 root into free space after its existing partition."""
+
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import struct
+import subprocess
+import sys
+
+
+SECTOR_BYTES = 512
+MBR_LIMIT = 1 << 32
+
+
+def ext4_geometry(device):
+    with device.open("rb", buffering=0) as source:
+        source.seek(1024)
+        header = source.read(1024)
+    if len(header) != 1024 or header[56:58] != b"\x53\xef":
+        raise ValueError("The root partition has no ext4 superblock")
+    blocks = struct.unpack_from("<I", header, 4)[0]
+    log_block_size = struct.unpack_from("<I", header, 24)[0]
+    incompatible = struct.unpack_from("<I", header, 96)[0]
+    if incompatible & 0x80:
+        blocks |= struct.unpack_from("<I", header, 0x150)[0] << 32
+    if not blocks or log_block_size > 6:
+        raise ValueError("Invalid ext4 filesystem geometry")
+    return blocks, 1024 << log_block_size
+
+
+def partition_table(disk):
+    return json.loads(subprocess.check_output(["sfdisk", "--json", disk]))["partitiontable"]
+
+
+def expansion_size(table, partition, disk_sectors):
+    if table["label"] != "dos" or table["sectorsize"] != SECTOR_BYTES or not table.get("id"):
+        raise ValueError("Expected an SD image with a 512-byte MBR partition table")
+    parts = table["partitions"]
+    root = next(part for part in parts if part["node"] == str(partition))
+    if int(root["type"], 16) != 0x83:
+        raise ValueError("Unexpected SD root partition type")
+    start = root["start"]
+    end = start + root["size"]
+    limit = min(disk_sectors, MBR_LIMIT)
+    if start < 1 or root["size"] < 1 or end > limit:
+        raise ValueError("Root partition is outside the SD card")
+    for other in parts:
+        if other is root:
+            continue
+        other_start = other["start"]
+        if other_start < end and other_start + other["size"] > start:
+            raise ValueError("An existing partition overlaps root")
+        if other_start >= end:
+            limit = min(limit, other_start)
+    return root, limit - start
+
+
+def grow():
+    mount = next(line.split() for line in Path("/proc/self/mountinfo").read_text().splitlines()
+                 if line.split()[4] == "/")
+    if mount[mount.index("-") + 1] != "ext4":
+        return
+    node = Path("/sys/dev/block", mount[2]).resolve(strict=True)
+    if not re.fullmatch(r"mmcblk[0-9]+p2", node.name):
+        return
+    disk = Path("/dev", node.parent.name)
+    partition = Path("/dev", node.name)
+    device = partition.stat()
+    if not stat.S_ISBLK(device.st_mode) or f"{os.major(device.st_rdev)}:{os.minor(device.st_rdev)}" != mount[2]:
+        raise ValueError("Root device no longer matches its mount")
+    if (node.parent / "queue/logical_block_size").read_text().strip() != "512":
+        raise ValueError("Unsupported SD card sector size")
+    disk_sectors = int((node.parent / "size").read_text())
+    table = partition_table(disk)
+    root, size = expansion_size(table, partition, disk_sectors)
+    start = int((node / "start").read_text())
+    current_size = int((node / "size").read_text())
+    if start != root["start"] or not 0 < current_size <= root["size"]:
+        raise ValueError("Kernel root geometry disagrees with the partition table")
+    blocks, block_bytes = ext4_geometry(partition)
+    if blocks * block_bytes > current_size * SECTOR_BYTES:
+        raise ValueError("Mounted ext4 exceeds the kernel partition size")
+
+    if size > root["size"]:
+        subprocess.run(
+            ["sfdisk", "--lock=yes", "--no-reread", "--no-tell-kernel",
+             "--wipe=never", "--wipe-partitions=never", "-N", "2", disk],
+            input=f"start={start}, size={size}\n", text=True, check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        expected = {**table, "partitions": [
+            {**part, "size": size} if part is root else part for part in table["partitions"]
+        ]}
+        if partition_table(disk) != expected:
+            raise ValueError("Unexpected partition table change while expanding SD root")
+
+    if current_size < size:
+        subprocess.run(["partx", "--update", "--nr", "2", disk], check=True)
+    if int((node / "start").read_text()) != start or int((node / "size").read_text()) != size:
+        raise ValueError("The kernel has not picked up the larger root partition yet")
+    target_blocks = size * SECTOR_BYTES // block_bytes
+    if blocks < target_blocks:
+        subprocess.run(["resize2fs", partition], check=True, stdout=subprocess.DEVNULL)
+        os.sync()
+        if ext4_geometry(partition)[0] != target_blocks:
+            raise ValueError("Ext4 did not grow to the available capacity")
+        print("ANGI expanded the SD root filesystem")
+
+
+if __name__ == "__main__":
+    try:
+        grow()
+    except (OSError, ValueError, KeyError, StopIteration, subprocess.CalledProcessError) as error:
+        sys.exit(f"ANGI SD root expansion: {error}")

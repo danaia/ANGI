@@ -31,8 +31,8 @@ def prepare(state, project, brief="", *, legacy=False):
     workdir = project if project is not None else OS_SOURCE
     if project is None and not (workdir / "Cargo.toml").is_file():
         raise RuntimeError("Native source checkout is missing. Install the ANGI development SDK first.")
+    session.prepare_provider()
     session.install_skills()
-    session.start_size_guard()
     memory = graph_recall.prompt_text(state, "os" if project is None else "project", brief, project, shell=True)
     os.environ["OPENCODE_CONFIG_CONTENT"] = config(project, memory, legacy=legacy)
     os.chdir(workdir)

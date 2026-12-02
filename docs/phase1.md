@@ -62,7 +62,7 @@ profile active, the Pi configures `eth0` as `10.78.0.2/24` at boot.
 Connect with strict SSH verification using the private install directory's
 `known_hosts` file. [Pi Ethernet guide](pi-ethernet.md#connect-and-verify)
 
-The Pi 5 boots from microSD and can mount a separate NVMe data partition. Its firmware enables external PCIe for NVMe adapters. Identify the ext4 partition you intend to use with `blkid` on the Pi. Save its filesystem UUID in `/etc/agx/data-volume.uuid` as root and reboot. Verify with `mountpoint /var/lib/agx-data` and `df /var/lib/agx-data`. ANGI mounts only a configured UUID and uses the volume for browser and agent data. On a microSD-only system, Web keeps its data in the signed-in account’s home. [Raspberry Pi PCIe documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html)
+The Pi 5 boots from microSD with a 4 GiB root partition and can mount a separate NVMe data partition. In **Memory & Storage**, select **Mount Data Drive**, choose the existing ext4 partition, and select **Mount**. ANGI saves its filesystem UUID and mounts the same partition on subsequent boots. This also reattaches an existing ANGI data volume after an SD reflash. Verify with `df -h / /var/lib/agx-data`. New browser and agent stores can use the data volume. Existing stores in the account’s home stay in place when a drive is attached. On a microSD-only system, Web uses the signed-in account’s home. [Raspberry Pi PCIe documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html)
 
 ### Pi 4 / 400 hybrid ISO alternative
 

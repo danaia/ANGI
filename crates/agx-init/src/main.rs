@@ -88,6 +88,12 @@ fn bootstrap() -> io::Result<()> {
     if std::path::Path::new("/etc/init.d/S12agx-data").exists() {
         let _ = command("/etc/init.d/S12agx-data", &["start"]);
     }
+    let grow_sd_root = "/usr/libexec/agx-grow-sd-root";
+    if std::path::Path::new(grow_sd_root).is_file()
+        && command(grow_sd_root, &[]).is_err()
+    {
+        eprintln!("ANGI will continue booting with the current SD root capacity");
+    }
     Ok(())
 }
 fn run(pid1: bool) -> io::Result<()> {

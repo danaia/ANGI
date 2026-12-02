@@ -1,21 +1,25 @@
 // AGX addition to the vendored Slint LinuxKMS backend (see AGX-PATCHES.md).
 //
 // Shows the mouse pointer on the display's hardware cursor plane instead of painting it into
-// every frame. The pointer is then moved straight from the libinput event, with no render and
-// no wait for the next vblank, which is how a compositor such as Weston keeps it responsive.
+// every frame. The BCM2712 uses nonblocking atomic plane motion, independent
+// of rendering the desktop.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use drm::Device as _;
 use drm::buffer::DrmFourcc;
-use drm::control::{Device, PlaneType, crtc, dumbbuffer::DumbBuffer};
+use drm::control::{Device, PlaneType, atomic::AtomicModeReq, crtc, dumbbuffer::DumbBuffer, framebuffer};
 use i_slint_core::cursor::MouseCursorInner;
 use i_slint_core::graphics::Image;
 use i_slint_core::items::BuiltInMouseCursor;
 use i_slint_core::slice::Slice;
 
 use crate::drmoutput::SharedFd;
+
+mod atomic_plane;
+use atomic_plane::AtomicPlane;
 
 /// The cursor shapes with their own image. Every other cursor falls back to the arrow.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -43,7 +47,9 @@ impl Shape {
     /// The arrow points with its tip; the other shapes are centred on the pointer.
     fn hotspot(self, width: u32, height: u32) -> (u32, u32) {
         match self {
-            Shape::Arrow => (0, 0),
+            // The square viewBox is centred in the taller SVG. Anchor the
+            // tip below that transparent padding so it stays visible at the bottom edge.
+            Shape::Arrow => (0, height.saturating_sub(width) / 2),
             _ => (width / 2, height / 2),
         }
     }
@@ -76,12 +82,14 @@ impl Shape {
 
 struct Loaded {
     buffer: DumbBuffer,
+    framebuffer: Option<framebuffer::Handle>,
     hotspot: (i32, i32),
 }
 
 struct HardwareCursor {
     device: SharedFd,
     crtc: crtc::Handle,
+    atomic: Option<AtomicPlane>,
     /// Width and height of the cursor plane's square buffers.
     size: u32,
     scale: u32,
@@ -92,6 +100,7 @@ struct HardwareCursor {
     moved: bool,
     wanted: Shape,
     position: (i32, i32),
+    pending_since: Option<Instant>,
     failed: bool,
 }
 
@@ -108,7 +117,7 @@ pub(crate) fn install(device: &SharedFd, crtc: crtc::Handle) {
     {
         return;
     }
-    let has_cursor_plane = (|| {
+    let cursor_plane = (|| {
         device.set_client_capability(drm::ClientCapability::UniversalPlanes, true).ok()?;
         let resources = device.resource_handles().ok()?;
         let index = resources.crtcs().iter().position(|handle| *handle == crtc)?;
@@ -119,9 +128,23 @@ pub(crate) fn install(device: &SharedFd, crtc: crtc::Handle) {
             }) && plane_is_cursor(device, *plane)
         })
     })();
-    let Some(_) = has_cursor_plane else {
+    let Some(plane) = cursor_plane else {
         eprintln!("agx: no hardware cursor plane; drawing the pointer in the frame");
         return;
+    };
+    // The BCM2712's vc4 driver can fault in the legacy asynchronous cursor path.
+    let atomic = if std::fs::read("/proc/device-tree/compatible")
+        .is_ok_and(|compatible| compatible.split(|byte| *byte == 0).any(|id| id == b"brcm,bcm2712"))
+    {
+        match AtomicPlane::new(device, plane, crtc) {
+            Ok(atomic) => Some(atomic),
+            Err(error) => {
+                eprintln!("agx: atomic cursor unavailable ({error}); drawing the pointer in the frame");
+                return;
+            }
+        }
+    } else {
+        None
     };
     let size = [drm::DriverCapability::CursorWidth, drm::DriverCapability::CursorHeight]
         .iter()
@@ -135,11 +158,13 @@ pub(crate) fn install(device: &SharedFd, crtc: crtc::Handle) {
         .map_or(1, |factor| factor.round().max(1.0) as u32)
         .min(size / 32)
         .max(1);
-    eprintln!("agx: hardware cursor plane, {size}x{size} buffers at {scale}x");
+    let api = if atomic.is_some() { "atomic" } else { "legacy" };
+    eprintln!("agx: {api} hardware cursor plane, {size}x{size} buffers at {scale}x");
     CURSOR.with(|cursor| {
         *cursor.borrow_mut() = Some(HardwareCursor {
             device: device.clone(),
             crtc,
+            atomic,
             size,
             scale,
             shapes: HashMap::new(),
@@ -148,6 +173,7 @@ pub(crate) fn install(device: &SharedFd, crtc: crtc::Handle) {
             moved: false,
             wanted: Shape::Arrow,
             position: (0, 0),
+            pending_since: None,
             failed: false,
         });
     });
@@ -168,6 +194,13 @@ fn plane_is_cursor(device: &SharedFd, plane: drm::control::plane::Handle) -> boo
 /// Whether the pointer is on the hardware plane, so the frame must not draw one.
 pub fn available() -> bool {
     CURSOR.with(|cursor| cursor.borrow().as_ref().is_some_and(|cursor| !cursor.failed))
+}
+
+/// Whether pointer motion should be batched before an atomic commit.
+pub fn uses_atomic_updates() -> bool {
+    CURSOR.with(|cursor| {
+        cursor.borrow().as_ref().is_some_and(|cursor| cursor.atomic.is_some() && !cursor.failed)
+    })
 }
 
 /// Shows `cursor` on the hardware plane. Returns whether the plane now handles it.
@@ -191,11 +224,56 @@ pub fn move_to(x: i32, y: i32) {
     });
 }
 
+/// Retry only the newest position when the kernel's preceding flip has completed.
+pub fn retry_motion() -> bool {
+    CURSOR.with(|state| {
+        let mut state = state.borrow_mut();
+        let Some(state) = state.as_mut().filter(|state| !state.failed && state.pending_since.is_some())
+        else {
+            return false;
+        };
+        state.submit_motion();
+        state.pending_since.is_some()
+    })
+}
+
+pub fn motion_pending() -> bool {
+    CURSOR.with(|state| state.borrow().as_ref().is_some_and(|state| state.pending_since.is_some()))
+}
+
+/// Merge queued cursor motion into a desktop flip so either plane can keep moving under load.
+pub(crate) fn add_pending_motion(request: &mut AtomicModeReq, crtc: crtc::Handle) -> bool {
+    CURSOR.with(|state| {
+        let cursor = state.borrow();
+        let Some(cursor) = cursor.as_ref().filter(|cursor| {
+            !cursor.failed && cursor.pending_since.is_some() && cursor.crtc == crtc
+        }) else {
+            return false;
+        };
+        let (Some(atomic), Some(shape)) = (&cursor.atomic, cursor.shown) else { return false };
+        atomic.add_position(request, cursor.position_with_hotspot(shape));
+        true
+    })
+}
+
+pub(crate) fn motion_presented(crtc: crtc::Handle) {
+    CURSOR.with(|state| {
+        if let Some(cursor) = state.borrow_mut().as_mut().filter(|cursor| cursor.crtc == crtc) {
+            cursor.pending_since = None;
+        }
+    });
+}
+
+/// Both a cursor move and a desktop flip can temporarily find a busy CRTC.
+pub(crate) fn flip_busy(error: &std::io::Error) -> bool {
+    matches!(error.kind(), std::io::ErrorKind::ResourceBusy | std::io::ErrorKind::WouldBlock)
+}
+
 impl HardwareCursor {
     fn show(&mut self, shape: Option<Shape>) {
         let Some(shape) = shape else {
             self.hidden = true;
-            if self.shown.take().is_some() {
+            if self.shown.is_some() {
                 self.apply(None);
             }
             return;
@@ -209,15 +287,34 @@ impl HardwareCursor {
     }
 
     fn apply(&mut self, shape: Option<Shape>) {
+        self.pending_since = None;
+        if let Some(shape) = shape
+            && let Err(error) = self.load(shape)
+        {
+            self.fail(error);
+            return;
+        }
+        if let Some(atomic) = &self.atomic {
+            let loaded = shape.map(|shape| &self.shapes[&shape]);
+            let (hotspot_x, hotspot_y) = loaded.map_or((0, 0), |loaded| loaded.hotspot);
+            let (x, y) = self.position;
+            match atomic.update(
+                &self.device,
+                loaded.and_then(|loaded| loaded.framebuffer),
+                (x - hotspot_x, y - hotspot_y),
+                self.size,
+            ) {
+                Ok(()) => self.shown = shape,
+                Err(error) => self.fail(error),
+            }
+            return;
+        }
         let result = match shape {
             None => self.device.set_cursor2::<DumbBuffer>(self.crtc, None, (0, 0)),
-            Some(shape) => match self.load(shape) {
-                Ok(()) => {
-                    let loaded = &self.shapes[&shape];
-                    self.device.set_cursor2(self.crtc, Some(&loaded.buffer), loaded.hotspot)
-                }
-                Err(error) => Err(error),
-            },
+            Some(shape) => {
+                let loaded = &self.shapes[&shape];
+                self.device.set_cursor2(self.crtc, Some(&loaded.buffer), loaded.hotspot)
+            }
         };
         match result {
             Ok(()) => {
@@ -225,11 +322,19 @@ impl HardwareCursor {
                 // The plane position is reset by the legacy ioctl on some drivers.
                 self.update_position();
             }
-            Err(error) => {
-                eprintln!("agx: hardware cursor failed ({error}); drawing the pointer in the frame");
-                self.failed = true;
-            }
+            Err(error) => self.fail(error),
         }
+    }
+
+    fn fail(&mut self, error: std::io::Error) {
+        self.pending_since = None;
+        if let Some(atomic) = &self.atomic
+            && self.shown.take().is_some()
+        {
+            let _ = atomic.update(&self.device, None, self.position, self.size);
+        }
+        eprintln!("agx: hardware cursor failed ({error}); drawing the pointer in the frame");
+        self.failed = true;
     }
 
     fn load(&mut self, shape: Shape) -> std::io::Result<()> {
@@ -269,10 +374,24 @@ impl HardwareCursor {
             }
         }
         let (x, y) = shape.hotspot(width, height);
-        Ok(Loaded { buffer, hotspot: (x as i32, y as i32) })
+        let framebuffer = if self.atomic.is_some() {
+            match self.device.add_framebuffer(&buffer, 32, 32) {
+                Ok(framebuffer) => Some(framebuffer),
+                Err(error) => {
+                    let _ = self.device.destroy_dumb_buffer(buffer);
+                    return Err(error);
+                }
+            }
+        } else {
+            None
+        };
+        Ok(Loaded { buffer, framebuffer, hotspot: (x as i32, y as i32) })
     }
 
     fn move_to(&mut self, x: i32, y: i32) {
+        if self.moved && self.position == (x, y) {
+            return;
+        }
         self.position = (x, y);
         if self.hidden {
             return;
@@ -282,7 +401,31 @@ impl HardwareCursor {
             self.apply(Some(self.wanted));
             return;
         }
-        self.update_position();
+        if self.atomic.is_some() {
+            self.submit_motion();
+        } else {
+            self.update_position();
+        }
+    }
+
+    fn submit_motion(&mut self) {
+        if let (Some(atomic), Some(shape)) = (&self.atomic, self.shown) {
+            match atomic.move_to(&self.device, self.position_with_hotspot(shape)) {
+                Ok(()) => self.pending_since = None,
+                Err(error) if flip_busy(&error) => {
+                    let since = self.pending_since.get_or_insert_with(Instant::now);
+                    if since.elapsed() >= Duration::from_millis(250) {
+                        self.fail(std::io::Error::new(std::io::ErrorKind::TimedOut, "cursor plane remained busy"));
+                    }
+                }
+                Err(error) => self.fail(error),
+            }
+        }
+    }
+
+    fn position_with_hotspot(&self, shape: Shape) -> (i32, i32) {
+        let (hotspot_x, hotspot_y) = self.shapes[&shape].hotspot;
+        (self.position.0 - hotspot_x, self.position.1 - hotspot_y)
     }
 
     fn update_position(&mut self) {

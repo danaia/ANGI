@@ -153,7 +153,7 @@ class KnowledgeTests(unittest.TestCase):
     # -- prompts ----------------------------------------------------------------------------------
     def test_chat_prompt_carries_memory_on_any_provider(self):
         graph_capture.chat_turn(self.state, "ses_1", "Remember the relay runs on port 1234", "ok")
-        with patch.object(chat, "validate_project", return_value=self.root), patch.object(chat.session, "start_size_guard"), \
+        with patch.object(chat, "validate_project", return_value=self.root), patch.object(chat.session, "prepare_provider"), \
                 patch.object(chat.session, "opencode_config", side_effect=lambda profiles: json.dumps({"agent": profiles})), \
                 patch.object(chat.session, "ASSETS", Path(__file__).resolve().parents[1] / "apps/agent"), \
                 patch("models.active", return_value="openai"), patch.object(chat, "active_selections", return_value={}), \

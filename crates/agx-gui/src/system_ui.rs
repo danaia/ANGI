@@ -36,6 +36,7 @@ pub(super) fn apply(ui: &AppWindow, s: &Snapshot, temperature: Option<f64>) {
         }
         None => sys.set_disk_detail("unavailable".into()),
     }
+    sys.set_sd_card_capacity(sd_card_capacity().map(bytes).unwrap_or_default().into());
     let primary = s
         .networks
         .iter()
@@ -70,6 +71,25 @@ pub(super) fn apply(ui: &AppWindow, s: &Snapshot, temperature: Option<f64>) {
         .collect();
     sys.set_hardware(ModelRc::new(VecModel::from(hw)));
     sys.set_warnings(s.warnings.join("; ").into());
+}
+
+fn sd_card_capacity() -> Option<u64> {
+    use std::{fs, path::Path};
+
+    let mounts = fs::read_to_string("/proc/self/mountinfo").ok()?;
+    let device = mounts.lines().find_map(|line| {
+        let mut fields = line.split_ascii_whitespace().skip(2);
+        let device = fields.next()?;
+        (fields.nth(1) == Some("/")).then_some(device)
+    })?;
+    let partition = fs::canonicalize(Path::new("/sys/dev/block").join(device)).ok()?;
+    let disk = partition.parent()?;
+    let name = disk.file_name()?.to_str()?.strip_prefix("mmcblk")?;
+    if name.is_empty() || !name.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let sectors = fs::read_to_string(disk.join("size")).ok()?;
+    sectors.trim().parse::<u64>().ok()?.checked_mul(512)
 }
 
 pub(super) fn apply_network_safety(sys: &Sys, profile: crate::network_safety::Profile) {

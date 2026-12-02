@@ -174,11 +174,15 @@ class OnlyAppleTests(unittest.TestCase):
         swarm, _ = self.configs("apple", {"orchestrator": "apple/permissive", "builder": "apple/base"})
         self.assertEqual((swarm["agent"]["angi-orchestrator"]["model"], swarm["agent"]["angi-builder"]["model"], swarm["agent"]["angi-tester"]["model"]), ("apple/permissive", "apple/base", "apple/permissive"))
 
-    def test_openai_and_lm_studio_keep_opencodes_own_model_choice(self):
-        for service in ("openai", "lmstudio"):
-            for config in self.configs(service):
-                for profile in config["agent"].values():
-                    self.assertNotIn("model", profile)
+    def test_openai_keeps_opencodes_own_model_choice(self):
+        for config in self.configs("openai"):
+            for profile in config["agent"].values():
+                self.assertNotIn("model", profile)
+
+    def test_lm_studio_defaults_to_a_model_on_its_own_server(self):
+        for config in self.configs("lmstudio"):
+            self.assertEqual(config["model"], "lmstudio/qwen")
+            self.assertEqual({profile["model"] for profile in config["agent"].values()}, {"lmstudio/qwen"})
 
     def test_openai_runs_have_no_apple_limits_and_no_guard(self):
         for config in self.configs("openai"):
@@ -219,9 +223,10 @@ class OnlyAppleTests(unittest.TestCase):
                     patch.object(session, "active", return_value=service), patch.object(providers, "apple_config", return_value=self.APPLE), \
                     patch.object(providers, "lmstudio_config", return_value=self.LMSTUDIO), \
                     patch.object(chat, "active_selections", return_value={} if service == "apple" else {"os": model}), \
-                    patch.object(applefit, "ensure") as ensure:
+                    patch.object(applefit, "ensure") as ensure, patch("lmstudio.ensure_ready") as relay:
                 def run(*_, **__):
                     self.assertEqual(ensure.called, service == "apple")
+                    self.assertEqual(relay.called, service == "lmstudio")
                     config = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"])
                     self.assertEqual(config.get("provider"), provider)
                     profile = config["agent"][chat.AGENT]

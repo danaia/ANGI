@@ -60,15 +60,25 @@ def check(images, expected_board=None):
         return
     profile = PROFILES[board]
     zero = board == "rpizero2w"
+    desktop_pi = board in ("rpi4", "rpi5")
     build_config = (images.parent / '.config').read_text().splitlines()
     dtbs, serial, label = profile["dtbs"], profile["serial"], profile["label"]
     desktop_options = ('BR2_PACKAGE_AGX_GUI_HEADLESS=y',) if zero else (
         'BR2_PACKAGE_AGX_WEB=y', 'BR2_PACKAGE_AGX_WEB_SD_STORAGE=y')
     for option in ('BR2_PACKAGE_AGX_GUI=y', 'BR2_PACKAGE_AGX_AGENT=y',
-                   'BR2_PACKAGE_AGX_OPENCODE=y', 'BR2_STRIP_EXCLUDE_FILES="opencode"',
+                   'BR2_PACKAGE_AGX_OPENCODE=y',
                    'BR2_PACKAGE_BLUEZ5_UTILS_PLUGINS_AUDIO=y', 'BR2_PACKAGE_PULSEAUDIO_DAEMON=y',
                    *desktop_options):
         require(option in build_config, f'{label} image requires {option}')
+    strip_exclusions = next((line.split('"')[1].split() for line in build_config
+                             if line.startswith('BR2_STRIP_EXCLUDE_FILES="')), [])
+    require('opencode' in strip_exclusions, 'Keep the OpenCode embedded runtime intact')
+    if desktop_pi:
+        for option in ('BR2_PACKAGE_AGX_TAILSCALE=y', 'BR2_PACKAGE_UTIL_LINUX_PARTX=y',
+                       'BR2_PACKAGE_E2FSPROGS_RESIZE2FS=y', 'BR2_TARGET_ROOTFS_EXT2_SIZE="4096M"'):
+            require(option in build_config, f'{label} image requires {option}')
+        require({'tailscale', 'tailscaled'}.issubset(strip_exclusions),
+                'Keep the official Tailscale binaries intact')
     disk_image = images / "sdcard.img"
     for name in ("Image", *dtbs, "boot.vfat", "rootfs.ext4", "sdcard.img"):
         require((images / name).is_file(), f"Missing artifact: {name}")
@@ -196,6 +206,15 @@ def check(images, expected_board=None):
         ("", 0o755), ("etc/dropbear", 0o700), ("root/.ssh", 0o700),
         ("etc/agx", 0o700), ("etc/agx/network.json", 0o600), ("etc/agx/wpa_supplicant.conf", 0o600),
     ]
+    admin_helper = "usr/bin/angi-root"
+    paths_and_modes.append((admin_helper, 0o4750))
+    if desktop_pi:
+        paths_and_modes.extend((
+            ('usr/libexec/agx-grow-sd-root', 0o755),
+            ('usr/libexec/agx-tailscale/run', 0o755),
+            ('usr/libexec/agx-tailscale/connect', 0o755),
+            ('usr/libexec/agx-tailscale/inetd.conf', 0o644),
+        ))
     driver_config = ("etc/agx/driver-catalog.json", "etc/agx/driver-signers")
     driver_files = [name for name in driver_config if (target / name).is_file() or read_packed(name)]
     require(len(driver_files) in (0, 2), "The ANGI driver feed needs both configuration files")
@@ -215,7 +234,8 @@ def check(images, expected_board=None):
             require("Type: regular" in metadata, "Browser setup is not enabled in the generic ISO")
         require(actual is not None and int(actual.group(1), 8) == mode,
                 f"Incorrect packed permissions: /{name}")
-        require(re.search(r"User:\s+0\s+Group:\s+0\b", metadata),
+        group = 1000 if name == admin_helper else 0
+        require(re.search(rf"User:\s+0\s+Group:\s+{group}\b", metadata),
                 f"Incorrect packed ownership: /{name}")
     for directory in (("root/.ssh", "etc/dropbear") if generic else ("etc/dropbear",)):
         entries = subprocess.check_output([str(debugfs), "-R", f"ls -p /{directory}", str(images / "rootfs.ext4")],
@@ -282,6 +302,27 @@ def check(images, expected_board=None):
         'usr/bin/aplay', 'usr/bin/pulseaudio',
         'usr/lib/pulseaudio/modules/module-bluetooth-discover.so', *browser_binaries,
     ))
+    if desktop_pi:
+        check_arm64_files(target, read_packed, (
+            'usr/bin/tailscale', 'usr/sbin/tailscaled',
+            'sbin/sfdisk', 'usr/sbin/partx', 'sbin/resize2fs',
+        ))
+        require((images / 'rootfs.ext4').stat().st_size == 4 * 1024**3,
+                f'{label} requires a 4 GiB starting root filesystem')
+        require((target / 'usr/sbin/inetd').exists() or (target / 'sbin/inetd').exists(),
+                'The Tailscale LM Studio relay needs BusyBox inetd')
+        packed_files.extend((
+            'usr/libexec/agx-grow-sd-root', 'usr/libexec/agx-tailscale/run',
+            'usr/libexec/agx-tailscale/connect', 'usr/libexec/agx-tailscale/inetd.conf',
+        ))
+        print(f'PASS: {label} SD root expansion and Tailscale runtime')
+    if board == 'rpi5':
+        require('BR2_PACKAGE_AGX_WAYLAND=y' in build_config,
+                'Pi 5 requires its native Wayland session')
+        check_arm64_files(target, read_packed, ('usr/bin/weston', 'usr/lib/weston/desktop-shell.so'))
+        require((target / 'usr/libexec/agx-gui-wayland').readlink() == Path('agx-wayland-shell'),
+                'Missing Pi 5 Wayland desktop entry point')
+        packed_files.append('usr/libexec/agx-wayland-shell')
     require(re.search(rb"^pulse:[^:]*:[0-9]+:[0-9]+:", read_packed("etc/passwd"), re.MULTILINE),
             "Missing packed PulseAudio service account")
     for name in packed_files:

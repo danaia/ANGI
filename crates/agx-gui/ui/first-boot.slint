@@ -1,9 +1,9 @@
 import { Theme } from "data.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Button, ButtonVariant, Heading2, Hint, Label, Select, TextField } from "pebble/pebble.slint";
+import { Alert, Button, ButtonVariant, Heading2, Hint, Icons, Label, Progress, Select, TextField, Tone } from "pebble/pebble.slint";
 import { SecurityBody, SecuritySettings } from "security.slint";
 
-export struct WifiChoice { id: string, security: int }
+export struct WifiChoice { id: string, security: int, signal-dbm: int }
 
 export global GreeterSetup {
     in-out property <int> step: 0;
@@ -13,9 +13,14 @@ export global GreeterSetup {
     in-out property <string> status;
     in-out property <string> error;
     in-out property <[string]> networks;
+    in-out property <[string]> country-names;
+    in-out property <[string]> country-codes;
+    in-out property <int> country-index: 0;
+    out property <string> country-code: self.country-codes[self.country-index];
     in-out property <[WifiChoice]> wifi-choices;
+    in-out property <bool> discovering;
+    in-out property <bool> hidden-network;
     in-out property <string> hostname: "angi";
-    callback scan(string);
     callback connect(string, int, string, int, string, bool);
     in-out property <[string]> driver-rows;
     callback prepare-drivers();
@@ -28,70 +33,91 @@ export global GreeterSetup {
 }
 
 component WifiStep inherits VerticalLayout {
-    property <string> country;
-    property <int> selected: -1;
-    property <bool> manual;
+    callback pointer-moved(length, length);
+    property <int> selected: 0;
+    property <bool> manual <=> GreeterSetup.hidden-network;
     property <string> manual-ssid;
     property <int> manual-security: 1;
     property <string> wifi-password;
     property <bool> password-needed: root.security-index == 1 || root.security-index == 2;
-    property <int> security-index: root.manual || root.selected < 0 || root.selected >= GreeterSetup.wifi-choices.length
+    property <bool> network-selected: root.selected >= 0 && root.selected < GreeterSetup.networks.length
+        && root.selected < GreeterSetup.wifi-choices.length;
+    property <int> signal: root.network-selected ? GreeterSetup.wifi-choices[root.selected].signal-dbm : -100;
+    property <int> security-index: root.manual || !root.network-selected
         ? root.manual-security : GreeterSetup.wifi-choices[root.selected].security;
-    spacing: 8px;
-    HorizontalLayout {
-        spacing: 8px;
-        region := TextField {
-            text <=> root.country;
-            placeholder-text: "Two-letter Wi-Fi country code";
-            accessible-label: "Wi-Fi country code";
-            init => { self.focus(); }
-            enabled: !GreeterSetup.busy;
-            accepted => { if (!GreeterSetup.busy) { GreeterSetup.scan(root.country); } }
+    init => { root.manual = false; }
+    spacing: Theme.space-2;
+    Label { text: "Country or region"; }
+    Select {
+        accessible-label: "Wi-Fi country or region";
+        model: GreeterSetup.country-names;
+        current-index <=> GreeterSetup.country-index;
+        enabled: !GreeterSetup.busy;
+        selected => {
+            GreeterSetup.networks = [];
+            GreeterSetup.wifi-choices = [];
+            GreeterSetup.error = "";
+            root.selected = 0;
+            root.wifi-password = "";
         }
-        Button {
-            text: "Scan networks";
-            enabled: !GreeterSetup.busy;
-            clicked => { GreeterSetup.scan(root.country); }
-        }
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
     }
+    if !root.manual: Label { text: "Nearby network"; }
     if !root.manual: Select {
         accessible-label: "Nearby Wi-Fi networks";
-        model: GreeterSetup.networks;
+        model: GreeterSetup.networks.length > 0 ? GreeterSetup.networks : ["Looking for nearby networks…"];
         current-index <=> root.selected;
         enabled: !GreeterSetup.busy && GreeterSetup.networks.length > 0;
-        selected => { root.wifi-password = ""; }
+        selected => { root.wifi-password = ""; GreeterSetup.error = ""; }
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
+    }
+    if !root.manual && root.network-selected: VerticalLayout {
+        spacing: Theme.space-2;
+        Hint {
+            text: "Signal quality · " + (root.signal >= -55 ? "Strong" : root.signal >= -67 ? "Good"
+                : root.signal >= -78 ? "Fair" : "Weak");
+        }
+        Progress {
+            accessible-label: "Wi-Fi signal quality";
+            progress: (root.signal + 100) / 50;
+        }
     }
     Button {
-        text: root.manual ? "Choose a nearby network" : "Enter network name manually";
+        text: root.manual ? "Choose a nearby network" : "Join a hidden network…";
         enabled: !GreeterSetup.busy;
-        clicked => { root.manual = !root.manual; root.wifi-password = ""; }
+        clicked => { root.manual = !root.manual; root.wifi-password = ""; GreeterSetup.error = ""; }
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
     }
     if root.manual: TextField {
         text <=> root.manual-ssid;
         placeholder-text: "Network name (SSID)";
         enabled: !GreeterSetup.busy;
         init => { self.focus(); }
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
     }
     if root.manual: Select {
         accessible-label: "Wi-Fi security";
         model: ["Open", "WPA / WPA2", "WPA3", "Enhanced open"];
         current-index <=> root.manual-security;
         enabled: !GreeterSetup.busy;
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
     }
-    if root.password-needed && (root.manual || root.selected >= 0): TextField {
+    if root.password-needed && (root.manual || root.network-selected): TextField {
         text <=> root.wifi-password;
         placeholder-text: "Wi-Fi password";
         input-type: InputType.password;
         enabled: !GreeterSetup.busy;
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
     }
     Button {
         text: "Connect and save";
-        enabled: !GreeterSetup.busy && (root.manual ? root.manual-ssid != "" : root.selected >= 0 && root.selected < GreeterSetup.networks.length);
+        enabled: !GreeterSetup.busy && !GreeterSetup.discovering && (root.manual ? root.manual-ssid != "" : root.network-selected);
         clicked => {
-            GreeterSetup.connect(root.country, root.manual ? -1 : root.selected, root.manual-ssid,
+            GreeterSetup.connect(GreeterSetup.country-code, root.manual ? -1 : root.selected, root.manual-ssid,
                 root.security-index, root.password-needed ? root.wifi-password : "", root.manual);
             root.wifi-password = "";
         }
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
     }
 }
 
@@ -121,8 +147,11 @@ component AccountStep inherits VerticalLayout {
 }
 
 export component FirstBootPanel inherits Rectangle {
+    callback pointer-moved(length, length);
     changed step => { SecuritySettings.active = self.step == 4; }
     property <int> step: GreeterSetup.step;
+    private property <bool> driver-advice: root.step == 2 && !GreeterSetup.busy
+        && !GreeterSetup.ready && !GreeterSetup.restart-required;
     Rectangle {
         width: min(660px, parent.width - 32px);
         height: min(600px, parent.height - 32px);
@@ -157,78 +186,74 @@ export component FirstBootPanel inherits Rectangle {
                 VerticalLayout {
                     alignment: start;
                     spacing: 8px;
-                    if GreeterSetup.step == 1: WifiStep {}
+                    if GreeterSetup.step == 1: WifiStep {
+                        pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                    }
                     if GreeterSetup.step == 2: VerticalLayout {
                         spacing: Theme.space-2;
                         Hint { text: "ANGI checks graphics, sound, Wi-Fi and Bluetooth before you create your account."; wrap: word-wrap; }
                         for row in GreeterSetup.driver-rows: Label { text: row; wrap: word-wrap; }
-                        if !GreeterSetup.busy && !GreeterSetup.ready && !GreeterSetup.restart-required: Hint {
-                            text: "You can finish setup, sign in as the administrator, and install drivers from Settings → Drivers.";
-                            wrap: word-wrap;
-                        }
                     }
                     if GreeterSetup.step == 3: AccountStep {}
                     if GreeterSetup.step == 4: SecurityBody { setup: true; compact: true; }
                     if GreeterSetup.status != "": Text {
                         text: GreeterSetup.status; color: Theme.ink; wrap: word-wrap;
                     }
-                    if GreeterSetup.error != "": Text {
+                    if GreeterSetup.error != "" && !root.driver-advice: Text {
                         text: GreeterSetup.error; color: Theme.danger; wrap: word-wrap;
                     }
                 }
             }
-            if GreeterSetup.step >= 1: VerticalLayout {
+            if root.driver-advice: Alert {
+                tone: Tone.warning;
+                background: Theme.warning-soft;
+                border-width: 0px;
+                icon: Icons.info;
+                text: "You may need to install additional drivers later in Settings → Drivers.";
+            }
+            if GreeterSetup.step >= 1: HorizontalLayout {
+                alignment: end;
                 spacing: Theme.space-2;
-                if GreeterSetup.step == 2 && !GreeterSetup.ready: HorizontalLayout {
-                    alignment: end;
-                    Button {
-                        text: GreeterSetup.restart-required ? "Continue without restarting" : "Install drivers later";
-                        enabled: !GreeterSetup.busy;
-                        clicked => { GreeterSetup.continue-setup(true); }
+                if GreeterSetup.step == 2 || GreeterSetup.step == 3: Button {
+                    text: "Back";
+                    enabled: !GreeterSetup.busy;
+                    clicked => {
+                        GreeterSetup.error = "";
+                        GreeterSetup.status = "";
+                        GreeterSetup.step -= 1;
                     }
                 }
-                HorizontalLayout {
-                    alignment: end;
-                    spacing: Theme.space-2;
-                    if GreeterSetup.step == 2 || GreeterSetup.step == 3: Button {
-                        text: "Back";
-                        enabled: !GreeterSetup.busy;
-                        clicked => {
-                            GreeterSetup.error = "";
-                            GreeterSetup.status = "";
-                            GreeterSetup.step -= 1;
-                        }
+                if GreeterSetup.step == 1: Button {
+                    text: "Use Ethernet or continue offline";
+                    enabled: !GreeterSetup.busy;
+                    clicked => { GreeterSetup.prepare-drivers(); }
+                }
+                if GreeterSetup.step == 2 && !GreeterSetup.ready && !GreeterSetup.restart-required: Button {
+                    text: "Retry";
+                    enabled: !GreeterSetup.busy;
+                    clicked => { GreeterSetup.prepare-drivers(); }
+                }
+                if GreeterSetup.step == 2 && GreeterSetup.restart-required: Button {
+                    text: "Restart";
+                    variant: ButtonVariant.primary;
+                    enabled: !GreeterSetup.busy;
+                    init => { self.focus(); }
+                    clicked => { GreeterSetup.restart-drivers(); }
+                }
+                if GreeterSetup.step == 2: Button {
+                    text: "Continue";
+                    variant: GreeterSetup.restart-required ? ButtonVariant.secondary : ButtonVariant.primary;
+                    enabled: !GreeterSetup.busy;
+                    changed enabled => {
+                        if (self.enabled && !GreeterSetup.restart-required) { self.focus(); }
                     }
-                    if GreeterSetup.step == 1: Button {
-                        text: "Use Ethernet or continue offline";
-                        enabled: !GreeterSetup.busy;
-                        clicked => { GreeterSetup.prepare-drivers(); }
-                    }
-                    if GreeterSetup.step == 2 && !GreeterSetup.ready && !GreeterSetup.restart-required: Button {
-                        text: "Retry";
-                        enabled: !GreeterSetup.busy;
-                        clicked => { GreeterSetup.prepare-drivers(); }
-                    }
-                    if GreeterSetup.step == 2 && GreeterSetup.restart-required: Button {
-                        text: "Restart and check drivers";
-                        variant: ButtonVariant.primary;
-                        enabled: !GreeterSetup.busy;
-                        init => { self.focus(); }
-                        clicked => { GreeterSetup.restart-drivers(); }
-                    }
-                    if GreeterSetup.step == 2 && GreeterSetup.ready: Button {
-                        text: "Continue";
-                        variant: ButtonVariant.primary;
-                        enabled: !GreeterSetup.busy;
-                        init => { self.focus(); }
-                        clicked => { GreeterSetup.continue-setup(false); }
-                    }
-                    if GreeterSetup.step == 4: Button {
-                        text: "Finish";
-                        variant: ButtonVariant.primary;
-                        enabled: !SecuritySettings.busy;
-                        clicked => { GreeterSetup.finish(GreeterSetup.created-user); }
-                    }
+                    clicked => { GreeterSetup.continue-setup(!GreeterSetup.ready); }
+                }
+                if GreeterSetup.step == 4: Button {
+                    text: "Finish";
+                    variant: ButtonVariant.primary;
+                    enabled: !SecuritySettings.busy;
+                    clicked => { GreeterSetup.finish(GreeterSetup.created-user); }
                 }
             }
         }

@@ -24,24 +24,27 @@ struct PointerMotion {
     pending: bool,
 }
 impl PointerMotion {
-    fn get(&self, size: LogicalSize) -> LogicalPosition {
+    fn clamp(position: LogicalPosition, size: LogicalSize, scale: f32) -> LogicalPosition {
+        // The surface ends just before its width and height. Allow the hotspot
+        // on the last visible physical pixel, even with fractional scaling.
+        let pixel = scale.recip();
+        LogicalPosition::new(
+            position.x.clamp(0.0, (size.width - pixel).max(0.0)),
+            position.y.clamp(0.0, (size.height - pixel).max(0.0)),
+        )
+    }
+    fn get(&self, size: LogicalSize, scale: f32) -> LogicalPosition {
         let position = self
             .position
             .unwrap_or(LogicalPosition::new(size.width / 2.0, size.height / 2.0));
-        LogicalPosition::new(
-            position.x.clamp(0.0, size.width),
-            position.y.clamp(0.0, size.height),
-        )
+        Self::clamp(position, size, scale)
     }
-    fn relative(&mut self, dx: f64, dy: f64, size: LogicalSize) -> bool {
-        let position = self.get(size);
-        self.absolute(position.x + dx as f32, position.y + dy as f32, size)
+    fn relative(&mut self, dx: f64, dy: f64, size: LogicalSize, scale: f32) -> bool {
+        let position = self.get(size, scale);
+        self.absolute(position.x + dx as f32, position.y + dy as f32, size, scale)
     }
-    fn absolute(&mut self, x: f32, y: f32, size: LogicalSize) -> bool {
-        self.position = Some(LogicalPosition::new(
-            x.clamp(0.0, size.width),
-            y.clamp(0.0, size.height),
-        ));
+    fn absolute(&mut self, x: f32, y: f32, size: LogicalSize, scale: f32) -> bool {
+        self.position = Some(Self::clamp(LogicalPosition::new(x, y), size, scale));
         !std::mem::replace(&mut self.pending, true)
     }
     fn take_pending(&mut self) -> Option<LogicalPosition> {
@@ -86,7 +89,7 @@ mod native {
         },
     };
     use slint::{
-        ComponentHandle, Timer, Window,
+        ComponentHandle, Timer, TimerMode,
         platform::{PointerEventButton, WindowEvent},
     };
     use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -105,53 +108,95 @@ mod native {
         };
         (horizontal, vertical)
     }
-    fn flush_motion(window: &Window, pointer: &RefCell<PointerMotion>) {
+    fn flush_motion<C: ComponentHandle + 'static>(
+        ui: &C,
+        pointer: &RefCell<PointerMotion>,
+        cursor_retry: &Rc<Timer>,
+        use_software_cursor: fn(&C),
+    ) {
         let position = pointer.borrow_mut().take_pending();
         if let Some(position) = position {
+            let window = ui.window();
+            let had_atomic_cursor = i_slint_backend_linuxkms::hwcursor::uses_atomic_updates();
+            if had_atomic_cursor {
+                move_hardware_cursor(position, window.scale_factor());
+            }
             crate::key_bindings::dispatch_pointer(window, 2, 3, position);
             window.dispatch_event(WindowEvent::PointerMoved { position });
+            if had_atomic_cursor && !i_slint_backend_linuxkms::hwcursor::available() {
+                // Slint can cache the old cursor handling while the shape stays
+                // the same. Show the desktop overlay immediately on failure.
+                use_software_cursor(ui);
+            }
+            if i_slint_backend_linuxkms::hwcursor::motion_pending() && !cursor_retry.running() {
+                let weak_ui = ui.as_weak();
+                let weak_retry = Rc::downgrade(cursor_retry);
+                cursor_retry.start(TimerMode::Repeated, Duration::from_millis(2), move || {
+                    let Some(timer) = weak_retry.upgrade() else { return };
+                    if !i_slint_backend_linuxkms::hwcursor::retry_motion() {
+                        timer.stop();
+                        if !i_slint_backend_linuxkms::hwcursor::available()
+                            && let Some(ui) = weak_ui.upgrade()
+                        {
+                            use_software_cursor(&ui);
+                        }
+                    }
+                });
+            }
         }
     }
 
-    pub(in crate::graphics) fn attach<C: ComponentHandle + 'static>(ui: &C) {
+    fn move_hardware_cursor(at: slint::LogicalPosition, scale: f32) {
+        i_slint_backend_linuxkms::hwcursor::move_to(
+            (at.x * scale).round() as i32,
+            (at.y * scale).round() as i32,
+        );
+    }
+
+    pub(in crate::graphics) fn attach<C: ComponentHandle + 'static>(
+        ui: &C,
+        use_software_cursor: fn(&C),
+    ) {
         let weak = ui.as_weak();
         let pointer = Rc::new(RefCell::new(PointerMotion::default()));
+        let cursor_retry = Rc::new(Timer::default());
         TARGET.with(|target| {
             *target.borrow_mut() = Some(Rc::new(move |input| {
                 let Some(ui) = weak.upgrade() else {
                     return false;
                 };
                 let window = ui.window();
-                let size = window.size().to_logical(window.scale_factor());
+                let scale = window.scale_factor();
+                let size = window.size().to_logical(scale);
                 let motion = match input {
                     Event::Pointer(PointerEvent::Motion(event)) => {
-                        Some(pointer.borrow_mut().relative(event.dx(), event.dy(), size))
+                        Some(pointer.borrow_mut().relative(event.dx(), event.dy(), size, scale))
                     }
                     Event::Pointer(PointerEvent::MotionAbsolute(event)) => {
                         Some(pointer.borrow_mut().absolute(
                             event.absolute_x_transformed(size.width as u32) as f32,
                             event.absolute_y_transformed(size.height as u32) as f32,
                             size,
+                            scale,
                         ))
                     }
                     _ => None,
                 };
                 if let Some(schedule) = motion {
-                    // Move the hardware pointer now, ahead of the render the move triggers.
-                    let at = pointer.borrow().get(size);
-                    let scale = window.scale_factor();
-                    i_slint_backend_linuxkms::hwcursor::move_to(
-                        (at.x * scale).round() as i32,
-                        (at.y * scale).round() as i32,
-                    );
+                    // The legacy cursor can move immediately. The atomic path
+                    // submits the latest position and skips intermediate moves.
+                    if !i_slint_backend_linuxkms::hwcursor::uses_atomic_updates() {
+                        move_hardware_cursor(pointer.borrow().get(size, scale), scale);
+                    }
                     if schedule {
                         let pointer = pointer.clone();
                         let weak = weak.clone();
+                        let cursor_retry = cursor_retry.clone();
                         // Run after libinput drains the available events, before the
                         // next frame. A high-polling mouse can send many moves per frame.
                         Timer::single_shot(Duration::ZERO, move || {
                             if let Some(ui) = weak.upgrade() {
-                                flush_motion(ui.window(), &pointer);
+                                flush_motion(&ui, &pointer, &cursor_retry, use_software_cursor);
                             }
                         });
                     }
@@ -159,7 +204,7 @@ mod native {
                 }
                 // Deliver queued motion before buttons, scroll, or modifiers that
                 // can change how the desktop interprets the move.
-                flush_motion(window, &pointer);
+                flush_motion(&ui, &pointer, &cursor_retry, use_software_cursor);
                 let event = match input {
                     Event::Keyboard(KeyboardEvent::Key(key)) => {
                         let pressed = key.key_state() == KeyState::Pressed;
@@ -188,7 +233,7 @@ mod native {
                             _ => (None, PointerEventButton::Other),
                         };
                         let pressed = event.button_state() == ButtonState::Pressed;
-                        let position = pointer.borrow().get(size);
+                        let position = pointer.borrow().get(size, scale);
                         if binding.is_some_and(|binding| {
                             crate::key_bindings::dispatch_pointer(
                                 window,
@@ -216,15 +261,15 @@ mod native {
                         } else {
                             0.0
                         };
-                        scroll_event(pointer.borrow().get(size), horizontal, vertical, true)
+                        scroll_event(pointer.borrow().get(size, scale), horizontal, vertical, true)
                     }
                     Event::Pointer(PointerEvent::ScrollFinger(event)) => {
                         let (horizontal, vertical) = smooth_values(event);
-                        scroll_event(pointer.borrow().get(size), horizontal, vertical, false)
+                        scroll_event(pointer.borrow().get(size, scale), horizontal, vertical, false)
                     }
                     Event::Pointer(PointerEvent::ScrollContinuous(event)) => {
                         let (horizontal, vertical) = smooth_values(event);
-                        scroll_event(pointer.borrow().get(size), horizontal, vertical, false)
+                        scroll_event(pointer.borrow().get(size, scale), horizontal, vertical, false)
                     }
                     // Libinput emits the deprecated Axis event alongside each modern
                     // scroll event. Consume it without delivering the same motion twice.
@@ -287,38 +332,65 @@ mod tests {
     fn scroll_targets_follow_native_relative_absolute_and_clamped_cursor_motion() {
         let size = LogicalSize::new(1000.0, 700.0);
         let mut pointer = PointerMotion::default();
-        assert_eq!(pointer.get(size), LogicalPosition::new(500.0, 350.0));
-        pointer.relative(100.0, -50.0, size);
-        assert_eq!(pointer.get(size), LogicalPosition::new(600.0, 300.0));
-        pointer.relative(-2000.0, 2000.0, size);
-        assert_eq!(pointer.get(size), LogicalPosition::new(0.0, 700.0));
-        pointer.absolute(250.0, 100.0, size);
-        assert_eq!(pointer.get(size), LogicalPosition::new(250.0, 100.0));
+        assert_eq!(pointer.get(size, 1.0), LogicalPosition::new(500.0, 350.0));
+        pointer.relative(100.0, -50.0, size, 1.0);
+        assert_eq!(pointer.get(size, 1.0), LogicalPosition::new(600.0, 300.0));
+        pointer.relative(-2000.0, 2000.0, size, 1.0);
+        assert_eq!(pointer.get(size, 1.0), LogicalPosition::new(0.0, 699.0));
+        pointer.absolute(250.0, 100.0, size, 1.0);
+        assert_eq!(pointer.get(size, 1.0), LogicalPosition::new(250.0, 100.0));
         assert_eq!(
-            pointer.get(LogicalSize::new(200.0, 90.0)),
-            LogicalPosition::new(200.0, 90.0)
+            pointer.get(LogicalSize::new(200.0, 90.0), 1.0),
+            LogicalPosition::new(199.0, 89.0)
         );
+    }
+
+    #[test]
+    fn pointer_stays_on_screen_and_returns_from_every_corner_at_fractional_scale() {
+        let scale = 1.5;
+        let size = LogicalSize::new(1280.0, 720.0);
+        let mut pointer = PointerMotion::default();
+        for (x, y, expected_x, expected_y, dx, dy) in [
+            (-5000.0, -5000.0, 0.0, 0.0, 4.0, 4.0),
+            (5000.0, -5000.0, 1919.0, 0.0, -4.0, 4.0),
+            (-5000.0, 5000.0, 0.0, 1079.0, 4.0, -4.0),
+            (5000.0, 5000.0, 1919.0, 1079.0, -4.0, -4.0),
+        ] {
+            pointer.absolute(x, y, size, scale);
+            let edge = pointer.get(size, scale);
+            assert_eq!(
+                ((edge.x * scale).round(), (edge.y * scale).round()),
+                (expected_x, expected_y)
+            );
+            pointer.relative(x as f64, y as f64, size, scale);
+            assert_eq!(pointer.take_pending(), Some(edge));
+            pointer.relative(dx, dy, size, scale);
+            assert_eq!(
+                pointer.take_pending(),
+                Some(LogicalPosition::new(edge.x + dx as f32, edge.y + dy as f32))
+            );
+        }
     }
 
     #[test]
     fn native_motion_batches_keep_the_latest_position_across_input_boundaries() {
         let size = LogicalSize::new(1920.0, 1080.0);
         let mut motion = PointerMotion::default();
-        assert!(motion.relative(-2000.0, 0.0, size));
-        assert!(!motion.relative(12.0, 4.0, size));
+        assert!(motion.relative(-2000.0, 0.0, size, 1.0));
+        assert!(!motion.relative(12.0, 4.0, size, 1.0));
         assert_eq!(
             motion.take_pending(),
             Some(LogicalPosition::new(12.0, 544.0))
         );
         assert_eq!(motion.take_pending(), None);
 
-        assert!(motion.absolute(90.0, 120.0, size));
-        assert!(!motion.relative(2.0, -1.0, size));
+        assert!(motion.absolute(90.0, 120.0, size, 1.0));
+        assert!(!motion.relative(2.0, -1.0, size, 1.0));
         assert_eq!(
             motion.take_pending(),
             Some(LogicalPosition::new(92.0, 119.0))
         );
-        assert_eq!(motion.get(size), LogicalPosition::new(92.0, 119.0));
+        assert_eq!(motion.get(size, 1.0), LogicalPosition::new(92.0, 119.0));
     }
     #[test]
     fn both_super_keys_have_matching_press_and_release_events() {

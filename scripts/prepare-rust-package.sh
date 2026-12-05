@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-STAGE="$ROOT/.cache/agx-package"
+STAGE=${AGX_RUST_PACKAGE_STAGE:-"$ROOT/.cache/agx-package"}
 mkdir -p "$STAGE/.cargo"
 rsync -a --delete --delete-excluded --exclude='target/' "$ROOT/crates/" "$STAGE/crates/"
 install -m 644 "$ROOT/Cargo.toml" "$ROOT/Cargo.lock" "$ROOT/rust-toolchain.toml" "$STAGE/"

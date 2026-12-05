@@ -1,0 +1,3 @@
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*|renderD[0-9]*", GROUP="agx-admin", MODE="0660"
+SUBSYSTEM=="input", KERNEL=="event[0-9]*", GROUP="agx-admin", MODE="0660"
+SUBSYSTEM=="graphics", KERNEL=="fb[0-9]*", GROUP="agx-admin", MODE="0660"

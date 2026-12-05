@@ -3,6 +3,8 @@ Treat Super as a modifier in the VNC backend
 The VNC backend updates xkb state only for Ctrl and Alt, so a Super key from a viewer never
 sets MODIFIER_SUPER and compositor Super bindings never match. Track both Super keys like Alt.
 
+Upstream-Status: Pending
+
 --- a/libweston/backend-vnc/vnc.c
 +++ b/libweston/backend-vnc/vnc.c
 @@ -166,6 +166,7 @@

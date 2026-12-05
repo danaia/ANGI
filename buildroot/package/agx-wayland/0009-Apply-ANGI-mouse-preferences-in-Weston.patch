@@ -4,6 +4,8 @@ Read ANGI preferences at startup and when replaced. Apply them in
 the compositor to present and newly connected devices. Suppress duplicate
 scroll events which are already handled by the legacy axis path.
 
+Upstream-Status: Inappropriate [ANGI integration]
+
 --- a/libweston/libinput-device.c
 +++ b/libweston/libinput-device.c
 @@ -801,6 +801,11 @@

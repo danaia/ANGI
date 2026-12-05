@@ -2,14 +2,19 @@
 BOARD ?= rpi5
 OUT := $(or $(AGX_BUILD_OUTPUT),$(shell python3 -I scripts/detect-board.py --field $(BOARD) output 2>/dev/null || echo output))
 IMAGE := $(or $(shell python3 -I scripts/detect-board.py --field $(BOARD) image 2>/dev/null),sdcard.img)
+BUILD_BACKEND := $(shell python3 -I scripts/detect-board.py --field $(BOARD) build_backend 2>/dev/null)
 export BOARD
 
 .PHONY: prepare configure dependencies build check-image
 prepare configure dependencies build:
 	./scripts/build.sh $@
 check-image:
+ifeq ($(BUILD_BACKEND),yocto)
+	./scripts/build.sh check
+else
 	python3 scripts/check-image.py "$(OUT)/images" --board "$(BOARD)"
 	cd "$(OUT)/images" && sha256sum "$(IMAGE)" > "$(IMAGE).sha256"
+endif
 
 .PHONY: iso
 iso:

@@ -7,6 +7,8 @@ description: Select the hardware target and matching ANGI image for an SD card o
 
 Run repository commands from the ANGI checkout. Use [scripts/boards.json](../../../scripts/boards.json) as the source of truth for target IDs, architectures, image status, and build output directories.
 
+For Jetson Orin Nano Super, use the [Jetson build and installation guide](../../../docs/jetson-orin-nano-super.md) for target selection, Force Recovery, and media preparation. Its OE4T recovery bundle and USB workflow have their own verification steps.
+
 ## Identify the target
 
 - Select the exact board or PC architecture ANGI will boot on. If it is unclear, run `python3 scripts/detect-board.py --list` and use the model printed on the board or the destination computer's architecture and boot mode. `--host` describes the computer running the command. A card reader alone cannot identify the destination.

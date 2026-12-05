@@ -1,0 +1,13 @@
+[Unit]
+Description=ANGI Bluetooth control
+Requires=agx-runtime.service
+After=agx-runtime.service bluetooth.service
+PartOf=bluetooth.service
+
+[Service]
+ExecStart=/usr/sbin/agx-bluetoothd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=bluetooth.service

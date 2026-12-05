@@ -46,6 +46,8 @@ While developing, send changed binaries to the running device over Ethernet and 
 
 Read the shared [ANGI installation media skill](.agents/skills/angi-install-media/SKILL.md) before selecting a hardware target, preparing an SD card or USB drive, or choosing a development SDK for an ANGI device.
 
+For Jetson Orin Nano Super work, read the [Jetson build and installation guide](docs/jetson-orin-nano-super.md) before connecting the board or writing media. It covers Force Recovery on the P3768 carrier, USB boot, firmware compatibility, workstation media verification, and first-boot checks. Verify a physical write and a Jetson boot separately. Get separate authorization for any write to the Jetson's QSPI firmware or onboard storage.
+
 ## Pi access and control (Claude and Codex)
 
 For Pi access, remote commands, file transfer, desktop control, deployment or recovery, read and follow [.agents/skills/angi-pi-ethernet/SKILL.md](.agents/skills/angi-pi-ethernet/SKILL.md) and [docs/pi-ethernet.md](docs/pi-ethernet.md) before connecting. These are the shared procedure for both agents; Claude discovers the same skill through `.claude/skills/angi-pi-ethernet`.

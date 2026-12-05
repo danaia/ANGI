@@ -5,12 +5,22 @@ use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Default, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub(super) struct Preferences {
     pub(super) twelve_hour: bool,
     pub(super) time_zone: Option<Tz>,
     events: BTreeMap<String, Vec<Event>>,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            twelve_hour: true,
+            time_zone: None,
+            events: BTreeMap::new(),
+        }
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]

@@ -1,0 +1,4 @@
+.include /etc/pulse/agx-system.pa
+load-module module-udev-detect
+.nofail
+load-module module-bluetooth-discover headset=native enable_native_hsp_hs=true

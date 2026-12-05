@@ -309,6 +309,20 @@
       "firmware_dir": "buildroot/board/agx/uefi",
       "image": "disk.img",
       "note": "AMD UEFI bootstrap image. Physical boot and driver provisioning verification are pending."
+    },
+    {
+      "id": "orin-nano-super",
+      "name": "NVIDIA Jetson Orin Nano Super Developer Kit (8 GB)",
+      "arch": "aarch64",
+      "status": "planned",
+      "build_backend": "yocto",
+      "medium": "USB storage or NVMe with Jetson recovery provisioning",
+      "dt_model": "NVIDIA Jetson Orin Nano Developer Kit",
+      "usb_boot_ids": ["0955:7523"],
+      "links": {},
+      "how_to_tell": "Jetson Orin Nano 8 GB developer module (P3767-0005) on the P3768 carrier.",
+      "output": "output-orin-nano-super",
+      "note": "Development build using OE4T Wrynose and Jetson Linux. Physical validation and installation are pending."
     }
   ]
 }

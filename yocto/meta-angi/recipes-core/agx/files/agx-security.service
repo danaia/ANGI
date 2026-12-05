@@ -1,0 +1,12 @@
+[Unit]
+Description=ANGI per-link SSH access policy
+Requires=agx-runtime.service agx-dropbear.service
+After=agx-runtime.service agx-dropbear.service
+
+[Service]
+ExecStart=/usr/sbin/agx-securityd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

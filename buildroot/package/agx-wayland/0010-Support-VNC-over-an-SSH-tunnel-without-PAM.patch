@@ -2,6 +2,8 @@ Allow Weston VNC through an authenticated SSH tunnel on ANGI
 
 ANGI uses OpenSSH for authentication and encryption. Require an explicit IPv4 loopback address and the TLS opt-out before allowing an unauthenticated connection.
 
+Upstream-Status: Inappropriate [ANGI integration]
+
 --- a/libweston/meson.build
 +++ b/libweston/meson.build
 @@ -109,11 +109,10 @@

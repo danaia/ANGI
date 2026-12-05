@@ -2,37 +2,49 @@
 # A single unprivileged PulseAudio server owns audio routing for ANGI.
 set -eu
 modprobe snd-usb-audio 2>/dev/null || :
-modprobe snd-bcm2835 2>/dev/null || :
+if [ "${AGX_SOUND_UDEV:-0}" != 1 ]; then
+    modprobe snd-bcm2835 2>/dev/null || :
+fi
+
+prepare_directory() {
+    mkdir -p -m "$1" "$3"
+    chown "$2" "$3"
+    chmod "$1" "$3"
+}
 
 runtime=/run/pulse
 state=/var/lib/pulse
 if mountpoint -q /var/lib/agx-data; then
     state=/var/lib/agx-data/sound
 fi
-install -d -m 0700 -o pulse -g pulse "$state"
-install -d -m 0755 -o pulse -g pulse "$runtime"
+prepare_directory 0700 pulse:pulse "$state"
+prepare_directory 0755 pulse:pulse "$runtime"
 export PULSE_STATE_PATH="$state"
 control=/run/agx-sound
-install -d -m 0750 -o root -g pulse "$control"
+prepare_directory 0750 root:pulse "$control"
 export PULSE_COOKIE="$control/control-cookie"
 if [ ! -s "$PULSE_COOKIE" ]; then
     umask 077
-    head -c 256 /dev/urandom > "$PULSE_COOKIE"
+    dd if=/dev/urandom bs=256 count=1 > "$PULSE_COOKIE" 2>/dev/null
     chgrp pulse "$PULSE_COOKIE"
     chmod 640 "$PULSE_COOKIE"
     umask 022
 fi
 export PULSE_SERVER="unix:$runtime/native"
 
-pulseaudio --system --daemonize=no --disallow-exit --exit-idle-time=-1 --disable-shm \
-    -n -F /etc/pulse/agx-system.pa &
+set -- --system --daemonize=no --disallow-exit --exit-idle-time=-1 --disable-shm -n
+if [ "${AGX_SOUND_UDEV:-0}" = 1 ]; then
+    exec pulseaudio "$@" -F /etc/pulse/agx-system-udev.pa
+fi
+pulseaudio "$@" -F /etc/pulse/agx-system.pa &
 server=$!
 trap 'kill "$server" 2>/dev/null || :; wait "$server" 2>/dev/null || :' EXIT
 trap 'exit 0' INT TERM
 # PulseAudio's udev module requires a running udev daemon. ANGI uses devtmpfs,
 # so reconcile wired PCM devices against ALSA's kernel inventory instead.
 modules="$control/pcms"
-install -d -m 0700 "$modules"
+mkdir -p -m 0700 "$modules"
+chmod 0700 "$modules"
 rm -f "$modules"/pcmC*
 
 inode_of() {

@@ -181,10 +181,10 @@ def overview(apple_health=("", False)):
     current = active()
     config = apple_config()
     ready = {"openai": signed_in("openai"), "lmstudio": bool(lmstudio_config())}
-    cards = {name: {"connected": connected, "active": connected and name == current,
-                    "models": selections(name) if connected else {}} for name, connected in ready.items()}
+    cards = {name: {"connected": connected, "active": name == current,
+                    "models": selections(name)} for name, connected in ready.items()}
     cards["apple"] = {"connected": apple_health == (apple_endpoint(config), True),
-                      "configured": bool(config), "active": bool(config) and current == "apple",
+                      "configured": bool(config), "active": current == "apple",
                       "models": apple_models() if config else {}}
     return cards
 

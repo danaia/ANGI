@@ -3,6 +3,8 @@ Subject: [PATCH] desktop-shell: Reserve the ANGI panel work area
 Keep ordinary native windows and tiling inside the desktop chrome. The
 desktop surface and fullscreen clients can still fill their output.
 
+Upstream-Status: Inappropriate [ANGI integration]
+
 --- a/desktop-shell/meson.build
 +++ b/desktop-shell/meson.build
 @@ -5,6 +5,7 @@

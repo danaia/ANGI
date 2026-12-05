@@ -11,6 +11,10 @@ ARCHIVE="$ROOT/.cache/downloads/buildroot-$VERSION.tar.xz"
 SOURCE="$ROOT/.cache/src/buildroot-$VERSION"
 BOARD=${BOARD:-rpi5}
 board_field() { python3 -I "$ROOT/scripts/detect-board.py" --field "$BOARD" "$1"; }
+if [[ $(board_field build_backend 2>/dev/null) == yocto ]]; then
+    export BOARD
+    exec "$ROOT/scripts/build-yocto.sh" "$@"
+fi
 python3 -I "$ROOT/scripts/detect-board.py" --require "$BOARD" >/dev/null || {
     python3 -I "$ROOT/scripts/detect-board.py" --require "$BOARD" >&2; exit 3; }
 DEFCONFIG=$(board_field defconfig)

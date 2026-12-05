@@ -2,6 +2,7 @@
 import platform
 
 import app_native
+import app_tailscale
 from app_store import AppError
 
 ARCHITECTURES = {'aarch64': 'arm64', 'x86_64': 'amd64'}
@@ -12,6 +13,8 @@ def architecture():
 
 
 def unavailable(app):
+    if app.id == 'tailscale':
+        return app_tailscale.unavailable()
     if not app.native:
         return '' if architecture() == 'arm64' else 'This release is built for 64-bit ARM Linux.'
     try:

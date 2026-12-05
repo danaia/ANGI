@@ -1,0 +1,11 @@
+[Unit]
+Description=ANGI service supervisor
+After=systemd-udev-trigger.service
+
+[Service]
+ExecStart=/usr/sbin/agx-init --supervise
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

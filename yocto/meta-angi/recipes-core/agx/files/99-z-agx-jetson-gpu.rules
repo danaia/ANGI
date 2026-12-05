@@ -1,0 +1,4 @@
+# Apply after NVIDIA's 99-tegra-devices.rules. The ANGI desktop drops to agx-admin at sign-in.
+SUBSYSTEM=="misc", KERNEL=="nvmap", GROUP="agx-admin", MODE="0660"
+SUBSYSTEM=="nvidia-gpu", KERNEL=="nvhost-as-gpu|nvhost-gpu|nvhost-ctrl-gpu|nvhost-tsg-gpu", GROUP="agx-admin", MODE="0660"
+SUBSYSTEM=="nvidia-gpu-v2", KERNEL=="as|channel|ctrl|tsg", GROUP="agx-admin", MODE="0660"

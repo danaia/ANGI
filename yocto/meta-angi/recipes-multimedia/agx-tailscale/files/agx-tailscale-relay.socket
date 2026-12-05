@@ -1,0 +1,8 @@
+[Unit]
+Description=ANGI LM Studio loopback relay
+ConditionPathIsExecutable=/usr/bin/tailscale
+PartOf=agx-tailscale.service
+
+[Socket]
+ListenStream=127.0.0.1:1234
+Accept=yes

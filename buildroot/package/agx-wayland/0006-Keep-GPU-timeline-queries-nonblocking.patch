@@ -4,6 +4,8 @@ Discard pending samples before reusing an output query. Skip results that
 are unavailable when the fence signals, as observed on the Pi 5 V3D
 driver. CPU and output timeline events remain available.
 
+Upstream-Status: Pending
+
 --- a/libweston/renderer-gl/gl-renderer.c
 +++ b/libweston/renderer-gl/gl-renderer.c
 @@ -574,14 +574,6 @@

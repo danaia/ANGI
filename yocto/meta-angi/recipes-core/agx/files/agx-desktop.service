@@ -1,0 +1,20 @@
+[Unit]
+Description=ANGI graphical sign-in
+After=agx-runtime.service systemd-user-sessions.service
+Requires=agx-runtime.service
+Conflicts=getty@tty1.service
+
+[Service]
+ExecStart=/usr/bin/agx-gui --login
+Restart=always
+RestartSec=2
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+
+[Install]
+WantedBy=graphical.target

@@ -1,5 +1,7 @@
 [workspace]
 members = ["crates/agx-core", "crates/agx-tui", "crates/agx-cli", "crates/agx-net", "crates/agx-profile", "crates/agx-init", "crates/agx-bluetooth", "crates/agx-bluetoothd", "crates/agx-security"]
+# Yocto vendors standalone Cargo projects beneath its build output directory.
+exclude = ["output-orin-nano-super"]
 resolver = "2"
 
 [workspace.package]

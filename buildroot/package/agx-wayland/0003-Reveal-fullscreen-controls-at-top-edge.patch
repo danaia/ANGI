@@ -2,6 +2,8 @@ Subject: [PATCH] desktop-shell: Reveal ANGI fullscreen controls at the top edge
 
 Position the Slint control surface above the fullscreen app on demand.
 
+Upstream-Status: Inappropriate [ANGI integration]
+
 --- a/desktop-shell/meson.build
 +++ b/desktop-shell/meson.build
 @@ -4,6 +4,7 @@

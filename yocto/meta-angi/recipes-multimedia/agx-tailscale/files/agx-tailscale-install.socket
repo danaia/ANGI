@@ -1,0 +1,13 @@
+[Unit]
+Description=ANGI Tailscale installer
+
+[Socket]
+ListenStream=/run/agx-tailscale-install.sock
+Accept=yes
+SocketMode=0660
+SocketGroup=agx-admin
+RemoveOnStop=yes
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target

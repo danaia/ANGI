@@ -3,6 +3,8 @@ Subject: [PATCH] frontend: Propagate the watched shell exit status
 Carry startup failures back to the session launcher so it can recover
 to the authenticated standalone desktop.
 
+Upstream-Status: Pending
+
 --- a/frontend/main.c
 +++ b/frontend/main.c
 @@ -387,7 +387,8 @@

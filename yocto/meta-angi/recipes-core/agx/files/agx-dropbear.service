@@ -1,0 +1,12 @@
+[Unit]
+Description=ANGI loopback SSH server
+Conflicts=dropbear.socket
+
+[Service]
+ExecStartPre=/usr/libexec/agx-dropbear-key
+ExecStart=/usr/sbin/dropbear -F -E -g -p 127.0.0.1:2022 -r /etc/dropbear/dropbear_ed25519_host_key
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

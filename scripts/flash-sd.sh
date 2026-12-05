@@ -4,6 +4,7 @@
 #   scripts/flash-sd.sh --list
 #   scripts/flash-sd.sh --board rpi5 --device /dev/sdX         # asks you to type the path
 #   scripts/flash-sd.sh --board rpi5 --device /dev/sdX --confirm-erase /dev/sdX
+#   scripts/flash-sd.sh --board orin-nano-super --jetson-usb --image IMAGE --device DEVICE --expect-identity ID --check
 #   scripts/flash-sd.sh --board rpi5 --device /dev/sdX --image PRIVATE_DIR/sdcard.img --personalized
 #   INSTALL_DIR/flash.sh --device /dev/sdX                     # any hardware: this build's own copy
 #   scripts/flash-sd.sh --install-dir INSTALL_DIR --device /dev/sdX --check
@@ -30,6 +31,7 @@ INSPECT=0
 CHECK=0
 INSTALL_DIR=""
 EXPECTED_IDENTITY=""
+JETSON_USB=0
 
 die() { echo "flash-sd: $*" >&2; exit 1; }
 usage() { sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
@@ -40,6 +42,7 @@ while (( $# )); do
         --inspect) INSPECT=1 ;;
         --expect-identity) EXPECTED_IDENTITY=${2:?--expect-identity needs the inspected identity}; shift ;;
         --personalized) PERSONALIZED=1 ;;
+        --jetson-usb) JETSON_USB=1 ;;
         --check) CHECK=1 ;;
         --install-dir) INSTALL_DIR=$(cd -- "${2:?--install-dir needs a directory}" && pwd) || die "no such install directory"; shift ;;
         --device) DEVICE=${2:?--device needs a path}; shift ;;
@@ -244,7 +247,13 @@ print(image)
 PY
 }
 
-if [[ -n $INSTALL_DIR ]]; then
+if (( JETSON_USB )); then
+    [[ $BOARD == orin-nano-super && -z $INSTALL_DIR && $PERSONALIZED == 0 &&
+       -f $IMAGE && -n $EXPECTED_IDENTITY ]] ||
+        die "Jetson writes require a prepared USB image and the inspected device identity"
+    [[ $(field "$DEVICE" TRAN) == usb && $(field "$DEVICE" LOG-SEC) == 512 ]] ||
+        die "the Jetson USB image requires USB storage with 512-byte logical sectors"
+elif [[ -n $INSTALL_DIR ]]; then
     [[ -z $BOARD && -z $IMAGE ]] || die "--install-dir already names the board and the image"
     [[ -f $INSTALL_DIR/install.json && -f $INSTALL_DIR/board.txt ]] || die "$INSTALL_DIR is not an install directory (no install.json or board.txt)"
     BOARD=$(<"$INSTALL_DIR/board.txt")
@@ -287,7 +296,11 @@ IMG_BYTES=$(stat -c %s "$IMAGE")
 (( BYTES >= IMG_BYTES )) || die "card is smaller than the image ($(human "$BYTES") < $(human "$IMG_BYTES"))"
 (( BYTES <= MAX_GIB * 1024 * 1024 * 1024 )) \
     || die "$DEVICE is $(human "$BYTES"), larger than ${MAX_GIB} GiB. That is unusual for a microSD card; pass --max-gib to override"
-if [[ -n $INSTALL_DIR ]]; then
+if (( JETSON_USB )); then
+    (( BYTES == IMG_BYTES )) || die "the Jetson GPT image must match the exact drive size"
+    "$ROOT/scripts/flash-jetson.sh" --check-usb-image "$IMAGE" ||
+        die "the prepared Jetson image failed validation"
+elif [[ -n $INSTALL_DIR ]]; then
     : # verified above from the directory's own receipt
 elif (( PERSONALIZED )); then
     python3 "$ROOT/scripts/provision-sd.py" --verify "$IMAGE_DIR" --board "$BOARD" \

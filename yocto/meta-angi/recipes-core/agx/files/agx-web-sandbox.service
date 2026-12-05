@@ -1,0 +1,13 @@
+[Unit]
+Description=Load AppArmor policy for the ANGI Web sandbox
+After=sys-kernel-security.mount apparmor.service
+Before=agx-desktop.service
+ConditionPathExists=/sys/kernel/security/apparmor/.replace
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/apparmor_parser --replace /usr/share/agx/web/bwrap-userns-restrict
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

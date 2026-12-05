@@ -19,6 +19,7 @@ import app_catalog
 import app_fetch
 import app_native
 import app_platform
+import app_tailscale
 from app_store import AppError, Store, version_label
 
 STAGES = ('resolving', 'downloading', 'verifying', 'extracting', 'installing')
@@ -215,6 +216,8 @@ def listing(store=None, check=False):
         apps[key] = {'tag': item['tag'], 'version': version_label(item['tag'], key, name),
                      'installed_at': item.get('installed_at', 0), 'bins': sorted(item['bins']),
                      'latest': newer, 'update': version_label(newer, key, name) if newer and newer != item['tag'] else ''}
+    if tailscale := app_tailscale.installed():
+        apps['tailscale'] = tailscale
     unavailable = {app.id: reason for app in app_catalog.load().values()
                    if (reason := app_platform.unavailable(app))}
     return {'format': 'angi-apps-list-v1', 'bin': str(store.bin), 'apps': apps,
@@ -246,6 +249,14 @@ def main(args, store=None, stream=None):
         if args[1] != 'remove':
             if reason := app_platform.unavailable(app):
                 raise AppError(reason)
+        if app.id == 'tailscale':
+            if args[1] == 'remove':
+                raise AppError('Disconnect or sign out of Tailscale in Settings → Network.')
+            if app_tailscale.installed() and not app_tailscale.INSTALL_SOCKET.is_socket():
+                report.done('Tailscale is installed. Open Settings → Network to sign in.')
+            else:
+                app_tailscale.install(report)
+            return 0
         (remove if args[1] == 'remove' else install)(app, store, report)
         return 0
     except AppError as error:

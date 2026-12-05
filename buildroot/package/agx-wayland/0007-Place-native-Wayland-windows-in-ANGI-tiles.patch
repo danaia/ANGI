@@ -3,6 +3,8 @@ Subject: [PATCH] desktop-shell: Place live Wayland surfaces in ANGI tiles
 Keep xdg-toplevel buffers in Weston while the ANGI desktop owns tile
 slots, layout, and Pebble Line frame chrome.
 
+Upstream-Status: Inappropriate [ANGI integration]
+
 --- a/desktop-shell/meson.build
 +++ b/desktop-shell/meson.build
 @@ -6,6 +6,8 @@

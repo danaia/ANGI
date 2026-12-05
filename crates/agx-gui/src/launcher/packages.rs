@@ -5,6 +5,7 @@
 //! app opens it in Wayland or a terminal; choosing one with an update waiting installs the update.
 use super::{APP_ICON, APPS, INSTALL, Entry, Status, apps, apps::Package};
 use crate::{App, AppWindow, keymap::Cmd, library::Availability};
+use slint::ComponentHandle;
 use std::process::{Command, Stdio};
 
 /// `MenuRow.state` values for package rows; 0 is every other row.
@@ -23,7 +24,7 @@ pub(super) fn package(index: usize) -> Option<&'static Package> {
 pub(super) fn entry(index: usize, package: &'static Package, availability: Availability) -> Entry {
     let summary = package.summary.clone();
     let (state, hint, description, progress, action, keeps_open, removable, running) = match availability {
-        Availability::Available => (AVAILABLE, if package.native { "Buildroot".into() } else { package.kind.clone() }, summary, 0.0, "Install", true, false, false),
+        Availability::Available => (AVAILABLE, if package.native && package.id != "tailscale" { "Buildroot".into() } else { package.kind.clone() }, summary, 0.0, "Install", true, false, false),
         Availability::Unavailable(reason) => (UNAVAILABLE, "Unavailable".into(), reason, 0.0, "", true, false, false),
         Availability::Queued { removing } => (
             QUEUED,
@@ -47,7 +48,7 @@ pub(super) fn entry(index: usize, package: &'static Package, availability: Avail
         ),
         Availability::Failed(error) => (FAILED, "Retry".into(), error, 0.0, "Retry", true, false, false),
         Availability::Installed { tag, update: None } => {
-            (INSTALLED, format!("Installed · {tag}"), summary, 0.0, "Open", false, true, true)
+            (INSTALLED, format!("Installed · {tag}"), summary, 0.0, "Open", false, package.id != "tailscale", true)
         }
         Availability::Installed { tag, update: Some(latest) } => (
             UPDATE,
@@ -125,6 +126,11 @@ impl App {
     /// Opens desktop apps as Wayland clients and terminal tools in ANGI Terminal.
     fn package_open(&mut self, ui: &AppWindow, package: &Package) {
         self.desk.goto(self.menu_workspace);
+        if package.id == "tailscale" {
+            ui.global::<crate::MouseSettings>().set_page(8);
+            self.run(ui, Cmd::Open(crate::wm::Kind::Settings));
+            return;
+        }
         if package.kind == "Desktop" {
             if !std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()) {
                 self.toast(ui, &format!("Open {} from an ANGI Wayland session.", package.name));

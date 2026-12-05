@@ -1,0 +1,10 @@
+[Unit]
+Description=Install the bundled ANGI Tailscale service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/agx-tailscale/install
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=25s

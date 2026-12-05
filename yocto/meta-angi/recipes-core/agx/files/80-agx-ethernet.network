@@ -1,0 +1,6 @@
+[Match]
+Type=ether
+Name=eth* en*
+
+[Network]
+DHCP=yes

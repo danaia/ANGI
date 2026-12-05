@@ -1,4 +1,5 @@
 mod bluetooth;
+mod graphics;
 mod start;
 use agx_core::Sampler;
 use agx_tui::{ColorMode, Options};
@@ -53,6 +54,13 @@ enum Commands {
     /// Sample system and hardware information
     Status {
         #[arg(long)]
+        json: bool,
+    },
+    /// Inspect Linux graphics devices and available GPU telemetry
+    Graphics {
+        #[command(subcommand)]
+        action: Option<graphics::Action>,
+        #[arg(long, global = true)]
         json: bool,
     },
     /// Inspect Wi-Fi or request scanning and connectivity diagnostics
@@ -424,6 +432,7 @@ fn run(command: Commands) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
+        Commands::Graphics { action, json } => graphics::run(action, json)?,
         Commands::Wifi { action, json } => {
             let mut saved_only = false;
             let command = match action.unwrap_or(WifiCommand::Status) {

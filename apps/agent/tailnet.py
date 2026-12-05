@@ -38,7 +38,7 @@ def shielded():
 def state(*, target_host=None):
     """What the settings panel shows: whether LM Studio can be reached, and whether sign-in is offered."""
     if not Path(TAILSCALE).exists():
-        return {"backend": "Missing", "ready": False, "login": False, "text": "Tailscale is not installed on this device. Run scripts/deploy-tailscale.sh from the ANGI source."}
+        return {"backend": "Missing", "ready": False, "login": False, "text": "Install Tailscale from the Install tab, then return here to sign in."}
     try:
         data = json.loads(run("status", "--json", timeout=8).stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired):

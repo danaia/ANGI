@@ -4,6 +4,8 @@ The VNC backend replaces the core assign_planes but only places the cursor. A pa
 that leaves the z-order (ANGI hides tiles in a hidden layer on workspace switches and
 overlays) comes back with no plane, so the window is never drawn again. Restore the default.
 
+Upstream-Status: Pending
+
 --- a/libweston/backend-vnc/vnc.c
 +++ b/libweston/backend-vnc/vnc.c
 @@ -1084,9 +1084,19 @@

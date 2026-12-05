@@ -30,7 +30,7 @@ pub struct Renderer {
     egl: Egl,
     outputs: [Option<glow::NativeTexture>; 2],
     output_index: usize,
-    size: (u32, u32),
+    output_spec: (u32, u32, u32),
     source: Option<Source>,
     trace: bool,
     since: Instant,
@@ -61,7 +61,7 @@ impl Renderer {
             egl,
             outputs: [None, None],
             output_index: 0,
-            size: (0, 0),
+            output_spec: (0, 0, 0),
             source: None,
             trace: std::env::var_os("AGX_WEB_TRACE").is_some(),
             since: Instant::now(),
@@ -156,8 +156,15 @@ impl Renderer {
                 }
                 let source = self.source.as_ref().unwrap();
                 let size = (source.frame.width, source.frame.height);
-                if self.size != size || self.outputs.iter().any(Option::is_none) {
-                    self.size = size;
+                // GLES cannot add an alpha channel when copying from an RGB framebuffer.
+                let format = if source.frame.format == u32::from_le_bytes(*b"XR24") {
+                    glow::RGB
+                } else {
+                    glow::RGBA
+                };
+                let output_spec = (size.0, size.1, format);
+                if self.output_spec != output_spec || self.outputs.iter().any(Option::is_none) {
+                    self.output_spec = output_spec;
                     for texture in &mut self.outputs {
                         if texture.is_none() {
                             *texture = Some(gl.create_texture()?);
@@ -186,11 +193,11 @@ impl Renderer {
                         gl.tex_image_2d(
                             glow::TEXTURE_2D,
                             0,
-                            glow::RGBA as i32,
+                            format as i32,
                             size.0 as i32,
                             size.1 as i32,
                             0,
-                            glow::RGBA,
+                            format,
                             glow::UNSIGNED_BYTE,
                             glow::PixelUnpackData::Slice(None),
                         );

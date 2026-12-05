@@ -3,6 +3,8 @@ Subject: [PATCH] backend-drm: Include Pi 5 cursor planes in plane selection
 The VC4 device exposes 52 planes. Keep per-plane framebuffer and
 candidate masks wide enough for its cursor and overlay indices.
 
+Upstream-Status: Pending
+
 --- a/libweston/backend-drm/drm-internal.h
 +++ b/libweston/backend-drm/drm-internal.h
 @@ -309,7 +309,7 @@

@@ -21,7 +21,7 @@ class ModelTests(unittest.TestCase):
             models.activate("openai")
             with patch.object(models, "catalog", return_value=["openai/example"]):
                 models.save("builder", "openai/example")
-            path = models.settings_path()
+            path = models.service_path("openai")
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             profiles = Path(temporary) / "profiles"
             profiles.mkdir()
@@ -88,6 +88,19 @@ class ModelTests(unittest.TestCase):
             models.activate("apple")
             self.assertEqual(models.active(), "apple")
             self.assertEqual(models.active_selections(), {})
+
+    def test_changing_the_same_role_on_another_service_preserves_legacy_and_new_choices(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {"XDG_STATE_HOME": temporary}):
+            models.atomic_write(models.settings_path(), {"builder": "openai/old", "tester": "openai/review"})
+            with patch.object(models, "catalog", side_effect=lambda provider: [f"{provider}/new"]):
+                models.activate("lmstudio")
+                models.save("builder", "lmstudio/new")
+                models.activate("openai")
+                self.assertEqual(models.selections()["builder"], "openai/old")
+                models.save("builder", "openai/new")
+            self.assertEqual(models.active_selections(), {"builder": "openai/new", "tester": "openai/review"})
+            self.assertEqual(models.selections("lmstudio"), {"builder": "lmstudio/new"})
+            self.assertEqual(json.loads(models.settings_path().read_text())["builder"], "openai/old")
 
     def test_unknown_service_and_damaged_service_choice_are_rejected(self):
         with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {"XDG_STATE_HOME": temporary}):

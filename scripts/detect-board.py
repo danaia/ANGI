@@ -97,15 +97,20 @@ def cmd_require(a):
         if b["status"] == "experimental":
             print(f'NOTE: {b.get("note", "not yet booted on hardware")}', file=sys.stderr)
         return 0
-    print(f'{b["name"]} is not supported yet: there is no ANGI image for it.\n'
+    port = b["note"] if b.get("build_backend") == "yocto" else (
+        f'Starting point for a port: Buildroot {b.get("base_buildroot_defconfig", "a UEFI/disk installer")}.')
+    print(f'{b["name"]} is not supported yet: there is no ANGI install image for it.\n'
           f'Do not flash another board\'s image. Ready targets: {", ".join(READY)}.\n'
-          f'Starting point for a port: Buildroot {b.get("base_buildroot_defconfig", "a UEFI/disk installer")}.',
+          f'{port}',
           file=sys.stderr)
     return 3
 
 
 def cmd_field(a):
     b = BY_ID.get(a.field[0])
+    if b and a.field[1] == "build_backend":
+        print(b.get("build_backend", "buildroot"))
+        return 0
     if not b or a.field[1] not in b:
         print(f"No value '{a.field[1]}' for '{a.field[0]}'", file=sys.stderr)
         return 2

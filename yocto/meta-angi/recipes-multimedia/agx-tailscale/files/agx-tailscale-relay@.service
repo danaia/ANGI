@@ -1,0 +1,10 @@
+[Unit]
+Description=Forward a local LM Studio connection over Tailscale
+After=agx-tailscale.service
+
+[Service]
+ExecStart=/usr/libexec/agx-tailscale/connect
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes

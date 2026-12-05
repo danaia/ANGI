@@ -1,0 +1,13 @@
+[Unit]
+Description=ANGI audio routing
+After=agx-data.service agx-runtime.service dbus.service bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+Environment=AGX_SOUND_UDEV=1
+ExecStart=/usr/libexec/agx-sound/run
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

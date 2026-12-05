@@ -1,0 +1,14 @@
+[Unit]
+Description=ANGI Tailscale userspace networking
+ConditionPathIsExecutable=/usr/bin/tailscale
+After=agx-data.service network.target
+Wants=agx-tailscale-relay.socket
+
+[Service]
+Environment=AGX_TAILSCALE_SYSTEMD=1
+ExecStart=/usr/libexec/agx-tailscale/run
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

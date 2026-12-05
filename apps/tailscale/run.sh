@@ -28,10 +28,13 @@ printf '%s\n' "$base" > /run/tailscale/storage.new &&
     chmod 0640 /run/tailscale/storage.new && chgrp agx-admin /run/tailscale/storage.new &&
     mv -f /run/tailscale/storage.new /run/tailscale/storage || exit 1
 
-[ -r "$relay_pid" ] && kill "$(cat "$relay_pid")" 2>/dev/null
-inetd -f /usr/libexec/agx-tailscale/inetd.conf &
-relay=$!
-echo "$relay" > "$relay_pid"
+relay=''
+if [ "${AGX_TAILSCALE_SYSTEMD:-0}" != 1 ]; then
+    [ -r "$relay_pid" ] && kill "$(cat "$relay_pid")" 2>/dev/null
+    inetd -f /usr/libexec/agx-tailscale/inetd.conf &
+    relay=$!
+    echo "$relay" > "$relay_pid"
+fi
 /usr/sbin/tailscaled --tun=userspace-networking --state="$base/state/tailscaled.state" --socket="$socket" &
 daemon=$!
 # Setup may create the first administrator after the daemon has started.
@@ -50,8 +53,8 @@ daemon=$!
     done
 ) &
 configure=$!
-trap 'kill "$daemon" "$relay" "$configure" 2>/dev/null' TERM INT
+trap 'kill "$daemon" "$configure" ${relay:+"$relay"} 2>/dev/null' TERM INT
 wait "$daemon"
 status=$?
-kill "$relay" "$configure" 2>/dev/null
+kill "$configure" ${relay:+"$relay"} 2>/dev/null
 exit "$status"

@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+
+base=/usr/libexec/agx-tailscale
+set -- /usr/sbin/tailscaled /usr/bin/tailscale
+for link do
+    expected="$base/${link##*/}"
+    if [ -e "$link" ] || [ -L "$link" ]; then
+        [ "$(readlink "$link")" = "$expected" ] || exit 1
+    fi
+done
+created=''
+rollback() {
+    if [ -n "$created" ]; then
+        systemctl stop agx-tailscale.service || :
+        # Only these fixed command links can be created by this installer.
+        for link in $created; do unlink "$link"; done
+    fi
+}
+trap rollback EXIT
+for link do
+    if [ ! -L "$link" ]; then
+        ln -s "$base/${link##*/}" "$link"
+        created="$created $link"
+    fi
+done
+systemctl start agx-tailscale.service
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    if [ -S /run/tailscale/tailscaled.sock ] && systemctl is-active --quiet agx-tailscale.service; then
+        trap - EXIT
+        printf 'ok\n'
+        exit 0
+    fi
+    sleep 1
+done
+exit 1

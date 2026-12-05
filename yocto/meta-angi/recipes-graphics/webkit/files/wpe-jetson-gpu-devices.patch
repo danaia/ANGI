@@ -1,0 +1,23 @@
+Allow the Tegra memory allocator and render channels in the WebKit
+graphics sandbox on Jetson. Keep the separate NVIDIA debug and profiling
+nodes outside the sandbox.
+
+--- a/Source/WebKit/UIProcess/Launcher/glib/BubblewrapLauncher.cpp
++++ b/Source/WebKit/UIProcess/Launcher/glib/BubblewrapLauncher.cpp
+@@ -480,6 +480,16 @@ static void bindOpenGL(Vector<CString>& args)
+         "--dev-bind-try", "/dev/nvidiactl", "/dev/nvidiactl",
+         "--dev-bind-try", "/dev/nvidia0", "/dev/nvidia0",
+         "--dev-bind-try", "/dev/nvidia", "/dev/nvidia",
++        // NVIDIA Jetson (Tegra integrated GPU)
++        "--dev-bind-try", "/dev/nvmap", "/dev/nvmap",
++        "--dev-bind-try", "/dev/nvhost-as-gpu", "/dev/nvhost-as-gpu",
++        "--dev-bind-try", "/dev/nvhost-gpu", "/dev/nvhost-gpu",
++        "--dev-bind-try", "/dev/nvhost-ctrl-gpu", "/dev/nvhost-ctrl-gpu",
++        "--dev-bind-try", "/dev/nvhost-tsg-gpu", "/dev/nvhost-tsg-gpu",
++        "--dev-bind-try", "/dev/nvgpu/igpu0/as", "/dev/nvgpu/igpu0/as",
++        "--dev-bind-try", "/dev/nvgpu/igpu0/channel", "/dev/nvgpu/igpu0/channel",
++        "--dev-bind-try", "/dev/nvgpu/igpu0/ctrl", "/dev/nvgpu/igpu0/ctrl",
++        "--dev-bind-try", "/dev/nvgpu/igpu0/tsg", "/dev/nvgpu/igpu0/tsg",
+         // Adreno
+         "--dev-bind-try", "/dev/kgsl-3d0", "/dev/kgsl-3d0",
+         "--dev-bind-try", "/dev/ion", "/dev/ion",

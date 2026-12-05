@@ -1,4 +1,5 @@
 """Validated, private model choices for the ANGI workshop roles."""
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -24,17 +25,40 @@ def active_path():
     return Path(os.environ["XDG_STATE_HOME"]) / "angi-swarm/active-service.json"
 
 
-def selections(service=None):
-    """Saved role models; with a service, only that service's models."""
-    path = settings_path()
-    if not path.exists():
+def read_choices(path):
+    try:
+        result = json.loads(path.read_text())
+    except FileNotFoundError:
         return {}
-    result = json.loads(path.read_text())
     if not isinstance(result, dict) or any(role not in ALL_ROLES or not isinstance(model, str) or not model.strip() or "/" not in model for role, model in result.items()):
         raise RuntimeError("Invalid saved Agent Angi model choices.")
-    if service is None:
-        return result
-    return {role: model for role, model in result.items() if model.partition("/")[0] == service}
+    return result
+
+
+def service_path(service):
+    if service not in SERVICES:
+        raise ValueError("Unknown model provider.")
+    return settings_path().with_name(f"models-{service}.json")
+
+
+def selections(service=None):
+    """Saved role models. The flat view gives the active service precedence."""
+    legacy = read_choices(settings_path())
+    if service is not None:
+        return service_choices(service, legacy)
+    current = active()
+    result = legacy.copy()
+    for provider in sorted(SERVICES, key=lambda provider: provider == current):
+        result.update(service_choices(provider, legacy))
+    return result
+
+
+def service_choices(service, legacy):
+    choices = {role: model for role, model in legacy.items() if model.partition("/")[0] == service}
+    saved = read_choices(service_path(service))
+    if any(model.partition("/")[0] != service for model in saved.values()):
+        raise RuntimeError("Invalid saved Agent Angi model choices.")
+    return {**choices, **saved}
 
 
 def active():
@@ -48,9 +72,12 @@ def active():
         if service not in SERVICES:
             raise RuntimeError("Invalid saved Agent Angi service choice.")
         return service
-    for model in selections().values():
+    for model in read_choices(settings_path()).values():
         if model.partition("/")[0] in SERVICES:
             return model.partition("/")[0]
+    for service in SERVICES:
+        if read_choices(service_path(service)):
+            return service
     return None
 
 
@@ -86,11 +113,14 @@ def save(role, model):
         raise ValueError("Use this service for Agent Angi before choosing its models.")
     if model not in catalog(provider):
         raise ValueError("Choose a model available in OpenCode.")
-    choices = selections()
-    choices[role] = model
-    path = settings_path()
-    atomic_write(path, choices)
-    return choices
+    path = service_path(provider)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        choices = selections(provider)
+        choices[role] = model
+        atomic_write(path, choices)
+    return selections()
 
 
 def atomic_write(path, choices):
@@ -103,6 +133,11 @@ def atomic_write(path, choices):
             output.flush()
             os.fsync(output.fileno())
         os.replace(temporary, path)
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

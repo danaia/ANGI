@@ -10,6 +10,8 @@ flash, test on the hardware. `angi-install-media` covers choosing the target for
 `angi-pi-ethernet` covers reaching a Pi. Board IDs, image names, output directories and host-key
 aliases come from `scripts/boards.json`; read it instead of trusting the table below.
 
+For Jetson Orin Nano Super, follow the [Jetson build and installation guide](../../../docs/jetson-orin-nano-super.md). Use its Yocto build, recovery bundle and verified USB writer workflow.
+
 Never put a private hostname, key, device serial or password in this file or in a commit.
 
 ## Targets

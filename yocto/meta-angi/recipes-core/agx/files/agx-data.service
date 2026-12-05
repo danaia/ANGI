@@ -1,0 +1,14 @@
+[Unit]
+Description=ANGI configured data volume
+After=systemd-udev-trigger.service
+Before=agx-runtime.service agx-desktop.service
+ConditionPathExists=/etc/agx/data-volume.uuid
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/etc/init.d/S12agx-data start
+ExecStop=/etc/init.d/S12agx-data stop
+
+[Install]
+WantedBy=multi-user.target

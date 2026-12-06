@@ -70,6 +70,9 @@ def verify(image):
         "/etc/pulse/agx-system-udev.pa",
         "/usr/share/glvnd/egl_vendor.d/10-nvidia.json",
         "/usr/share/agx/wayland/weston.ini",
+        "/usr/libexec/agx-agent/swarm_checks.py",
+        "/usr/libexec/agx-agent/browser_smoke.py",
+        "/usr/share/agx/agent/profiles/builder-reasoning.js",
     )
     for path in required:
         if not read_file(image, path):

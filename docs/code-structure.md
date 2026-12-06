@@ -193,8 +193,10 @@ OpenCode's vendor executable is pinned in `buildroot/package/agx-opencode/`; `ap
 The development swarm lives in `apps/agent/`: `agent.sh` owns private runtime
 environment setup; `main.py` dispatches commands; `ui.py` owns the build-brief
 form; `session.py` owns Herdr lifecycle and queued delivery; `messaging.py`
-owns durable peer mail. Role profiles and the development skill are separate
-assets. `angi-root.c` is the small administrator execution boundary;
+owns durable peer mail. `swarm_checks.py` records revision-bound build and
+verification evidence, and `browser_smoke.py` owns headless Chromium checks.
+Buildroot and Yocto install the same role profiles and worker. The development
+skill and role profiles are separate assets. `angi-root.c` is the small administrator execution boundary;
 `sdk-env.sh` and `angi-build.sh` own native build configuration. SDK preparation,
 provisioning and runtime deployment are separate scripts under `scripts/`.
 

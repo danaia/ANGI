@@ -108,6 +108,7 @@ deploy-agent:
 	./scripts/deploy-agent.sh
 agent-test:
 	python3 scripts/test-agent-mail.py
+	python3 scripts/test-agent-swarm-checks.py
 	python3 scripts/test-agent-models.py
 	python3 scripts/test-agent-providers.py
 	python3 scripts/test-agent-voice.py

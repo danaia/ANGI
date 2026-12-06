@@ -95,9 +95,11 @@ def check_uefi(images, board):
         if "BR2_PACKAGE_AGX_AGENT=y" not in options:
             raise ValueError("The x86 setup image must enable the ANGI agent runtime")
         for path in ("usr/bin/agent", "usr/bin/opencode", "usr/bin/python3",
-                     "usr/libexec/agx-agent/providers.py"):
+                     "usr/libexec/agx-agent/providers.py", "usr/libexec/agx-agent/swarm_checks.py",
+                     "usr/libexec/agx-agent/browser_smoke.py",
+                     "usr/share/agx/agent/profiles/builder-reasoning.js"):
             if b"Inode:" not in read_root(path, "stat"):
-                raise ValueError(f"The x86 image is missing the ANGI provider runtime: /{path}")
+                raise ValueError(f"The x86 image is missing an ANGI agent runtime file: /{path}")
         files.extend(("usr/libexec/opencode/opencode", "usr/bin/herdr"))
         if board["id"] == "x86-desktop" and not provisioned:
             check_included_graphics(target, read_root)

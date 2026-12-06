@@ -28,6 +28,15 @@ class MailTests(unittest.TestCase):
             with database(run) as connection:
                 self.assertEqual(connection.execute("SELECT delivered FROM mail ORDER BY id").fetchall(), [(0,), (1,), (0,), (0,)])
 
+    def test_builder_debug_marker_precedes_mail_heading(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run = Path(temporary)
+            enqueue(run, "orchestrator", "builder", "[builder-low] Diagnose the failed check")
+            live = {"agents": [{"pane_id": "w1:p2", "agent_status": "idle"}]}
+            with patch("session.herdr", side_effect=[live, {}]) as api:
+                deliver_pending(run, {"session": "angi-test", "panes": {"builder": "w1:p2"}})
+                self.assertEqual(api.call_args.args[-1], "[builder-low] [ANGI message 1 from orchestrator] Diagnose the failed check")
+
     def test_submission_failure_preserves_the_message(self):
         with tempfile.TemporaryDirectory() as temporary:
             run = Path(temporary)

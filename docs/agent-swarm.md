@@ -35,6 +35,33 @@ Delivery means submission to OpenCode; model/provider failures still need
 attention in that pane. `agent inbox` reads messages inside a swarm pane;
 `agent status` shows the last swarm's live agents.
 
+## Build verification defaults
+
+Pi 4, Pi 5, Intel and Jetson Orin Nano Super images use the same Herdr role
+profiles. With LM Studio and Qwen4-35B-A3B selected for the builder, its
+requests use reasoning effort `none`. An orchestrator message starting
+`[builder-low]` enables `low` for one builder turn. Configure the LM Studio
+endpoint and role model selections for each account. GPU slots, context length
+and speculative decoding are configured on the LM Studio host.
+
+The orchestrator dispatches the build and ends its turn. The builder records
+the build with `agent check build -- COMMAND`. For a static web project, pass
+`--preview dist` before `--` (use the actual output directory). Fresh
+`dist/index.html` and `build/index.html` are also detected. Repeat
+`--expect 'visible text'` for required content. A project can pass `--smoke PATH`
+for a JavaScript expression that returns true, or a promise resolving to true,
+after exercising required behavior. The existing native tests still run.
+
+The runner starts Chromium after the first successful preview build, checks
+desktop (1536×1024) and mobile (390×844), and sends browser failures to the
+builder. It writes History after the tester records an independent successful
+build and test through `agent check` and submits `agent verify 'summary'`
+for the current revision. Browser output and command logs stay in the run
+directory. A declared preview with missing Chromium stays unverified.
+The verifier uses a system or provisioned Chromium, or the executable at
+`AGX_SWARM_CHROMIUM`. The image contains the verifier and DevTools client;
+Chromium itself requires platform-specific provisioning.
+
 ## Native development and administration
 
 Source is `/var/lib/agx-data/angi-dev`, initialized as a local Git repository

@@ -249,7 +249,9 @@ def check(images, expected_board=None):
     packed_files = ["etc/inittab", "etc/network/interfaces", "etc/default/dropbear", "etc/issue",
                     "etc/profile.d/agx-welcome.sh", "etc/init.d/S12agx-data", "usr/share/agx/logo.ascii"]
     packed_files.extend((*driver_files, "usr/bin/agent", "usr/bin/opencode",
-                         "usr/libexec/agx-agent/providers.py", "usr/libexec/agx-bluetooth/run",
+                         "usr/libexec/agx-agent/providers.py", "usr/libexec/agx-agent/swarm_checks.py",
+                         "usr/libexec/agx-agent/browser_smoke.py",
+                         "usr/share/agx/agent/profiles/builder-reasoning.js", "usr/libexec/agx-bluetooth/run",
                          "usr/libexec/agx-sound/run", "etc/pulse/agx-system.pa",
                          *("lib/firmware/brcm/" + name for name in firmware)))
     generic_defaults = set()

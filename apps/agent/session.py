@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from threading import Event, Thread
 import time
 
 from messaging import ROLES, database
@@ -81,7 +82,13 @@ def role_config(project=None, memory=""):
         }
         if role in choices:
             profiles[f"angi-{role}"]["model"] = choices[role]
-    return opencode_config(profiles)
+    config = json.loads(opencode_config(profiles))
+    # Accounts used for the benchmark can already have this plugin under XDG.
+    # Let that copy load automatically instead of running both hooks.
+    installed = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "opencode/plugins/angi-builder-reasoning.js"
+    if active() == "lmstudio" and not installed.is_file():
+        config["plugin"] = [(ASSETS / "profiles/builder-reasoning.js").as_uri()]
+    return json.dumps(config)
 
 
 def opencode_config(profiles):
@@ -154,7 +161,10 @@ def launch(state, brief, project=None):
     # overrides. Carry the run explicitly so every peer can address its mailbox.
     right = herdr(name, "pane", "split", root, "--direction", "right", "--ratio", "0.5", "--cwd", str(workdir), "--env", f"AGX_SWARM_RUN={run}", "--env", "AGX_SWARM_ROLE=builder", "--no-focus")["pane"]["pane_id"]
     bottom = herdr(name, "pane", "split", right, "--direction", "down", "--cwd", str(workdir), "--env", f"AGX_SWARM_RUN={run}", "--env", "AGX_SWARM_ROLE=tester", "--no-focus")["pane"]["pane_id"]
-    manifest = {"session": name, "panes": dict(zip(ROLES, (root, right, bottom))), "brief": brief, "mode": "os" if project is None else "project", "project": None if project is None else str(workdir)}
+    launch_prompt = f"Read the user's build brief in {run / 'brief.txt'}. Dispatch the assignment and end your turn."
+    manifest = {"session": name, "panes": dict(zip(ROLES, (root, right, bottom))), "brief": brief,
+                "launch_prompt": launch_prompt, "mode": "os" if project is None else "project",
+                "project": None if project is None else str(workdir)}
     (run / "run.json").write_text(json.dumps(manifest, indent=2))
     graph_capture.run_started(state, name, manifest["mode"], brief, manifest["project"])
     from work_changes import begin
@@ -167,7 +177,7 @@ def launch(state, brief, project=None):
     ensure_dispatcher(run)
     for role, pane in manifest["panes"].items():
         herdr(name, "pane", "rename", pane, role.title())
-        task = f"The user wants: {brief}" if role == "orchestrator" else "Read the angi-development skill, report readiness to orchestrator with agent tell, then wait for an assigned task."
+        task = launch_prompt if role == "orchestrator" else "Wait for an assigned task. End this turn without sending readiness."
         print(f"Starting ANGI {role}…", flush=True)
         try:
             # OpenCode owns its startup submission; injecting terminal input
@@ -240,21 +250,27 @@ def ensure_dispatcher(run):
 
 def dispatch(run):
     import fcntl
+    from swarm_checks import watch
     lock = (run / "delivery.lock").open("w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         return
     manifest = json.loads((run / "run.json").read_text())
+    stop = Event()
+    Thread(target=watch, args=(run, stop), daemon=True).start()
     misses = 0
-    while misses < 30:
-        try:
-            deliver_pending(run, manifest)
-            misses = 0
-        except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
-            print(str(error), flush=True)
-            misses += 1
-        time.sleep(2)
+    try:
+        while misses < 30:
+            try:
+                deliver_pending(run, manifest)
+                misses = 0
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
+                print(str(error), flush=True)
+                misses += 1
+            stop.wait(2)
+    finally:
+        stop.set()
 
 
 def deliver_pending(run, manifest):
@@ -275,7 +291,11 @@ def deliver_pending(run, manifest):
         state = record.get("state", record.get("agent_status"))
         if state not in ("idle", "done"):
             continue
-        herdr(name, "agent", "prompt", pane, f"[ANGI message {identifier} from {sender}]\n{body}")
+        heading = f"[ANGI message {identifier} from {sender}]"
+        text = f"{heading} {body}"
+        if recipient == "builder" and sender in ("orchestrator", "user") and body.startswith("[builder-low] "):
+            text = f"[builder-low] {heading} {body.removeprefix('[builder-low] ')}"
+        herdr(name, "agent", "prompt", pane, text)
         with database(run) as connection:
             connection.execute("UPDATE mail SET delivered=1 WHERE id=?", (identifier,))
         submitted.add(recipient)

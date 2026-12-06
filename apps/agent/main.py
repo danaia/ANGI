@@ -119,6 +119,13 @@ def main():
     if args == ["inbox"]:
         inbox()
         return
+    if args[:1] == ["check"]:
+        from swarm_checks import check
+        raise SystemExit(check(args[1:]))
+    if args[:1] == ["verify"] and len(args) >= 2:
+        from swarm_checks import verify
+        verify(" ".join(args[1:]))
+        return
     if args[:1] == ["report"] and len(args) >= 2:
         from work_history import save as save_report
         save_report(args[1], args[2:])
@@ -138,7 +145,7 @@ def main():
         return
     request = angi_request(args)
     if request is False:
-        print("Usage: agent angi [--prompt BRIEF [[--project DIR] [--single] | --chat]] | agent preview HTML_OR_LOCAL_ADDRESS | agent attach | agent status | agent tell ROLE MESSAGE | agent inbox | agent report SUMMARY [PATH ...] | agent memory [COMMAND]")
+        print("Usage: agent angi [--prompt BRIEF [[--project DIR] [--single] | --chat]] | agent preview HTML_OR_LOCAL_ADDRESS | agent attach | agent status | agent tell ROLE MESSAGE | agent inbox | agent check KIND [--preview PATH] -- COMMAND | agent verify SUMMARY | agent report SUMMARY [PATH ...] | agent memory [COMMAND]")
         return
     brief, project, talk, single = request
     if os.getuid() == 0:

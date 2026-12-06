@@ -21,11 +21,19 @@ def save(summary, paths):
     run = current_run()
     if os.environ.get("AGX_SWARM_ROLE") not in ("os", SINGLE_ROLE, "orchestrator") or not (run / "run.json").is_file():
         raise ValueError("Save the work summary from the single agent or swarm orchestrator.")
+    write_report(run, summary, paths)
+
+
+def write_report(run, summary, paths, *, verification=None):
+    """Write History for an authorized caller or the run's verification worker."""
     summary = summary.strip()
     if not summary or len(summary) > 12000:
         raise ValueError("Enter a work summary between 1 and 12000 characters.")
     folders = list(dict.fromkeys(str(path) for value in paths if (path := folder(value))))[:12]
-    atomic_write(run / "report.json", {"summary": summary, "folders": folders})
+    report = {"summary": summary, "folders": folders}
+    if verification is not None:
+        report["verification"] = verification
+    atomic_write(run / "report.json", report)
     import graph_capture
     graph_capture.run_report(run.parent, run.name, summary, folders)
     from work_changes import finish
@@ -108,7 +116,7 @@ def details(run, row, db):
         label = "Work summary"
     else:
         try:
-            summary = recorded_reply(db, directory, row["brief"], row["updated"])
+            summary = recorded_reply(db, directory, launch_prompt(run, row), row["updated"])
         except sqlite3.Error:
             summary = ""
         label = "Last recorded agent reply" if summary else ""
@@ -137,12 +145,19 @@ def swarm_peers(db, session, root):
         return []
 
 
-def legacy_changes(db, root, row):
+def launch_prompt(run, row):
+    try:
+        return json.loads((run / "run.json").read_text()).get("launch_prompt") or row["brief"]
+    except (OSError, ValueError, AttributeError):
+        return row["brief"]
+
+
+def legacy_changes(db, root, run, row):
     """Recover explicitly recorded file operations from an unambiguous legacy session."""
     from work_changes import EVIDENCE_LIMIT, FILE_LIMIT, parts
 
     try:
-        session = matching_session(db, str(root), row["brief"], row["updated"])
+        session = matching_session(db, str(root), launch_prompt(run, row), row["updated"])
         if session is None:
             return None
         roots = [session]

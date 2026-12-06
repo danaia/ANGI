@@ -9,7 +9,7 @@ AGX_AGENT_SITE = https://github.com/herdrdev/herdr/releases/download/v$(AGX_AGEN
 AGX_AGENT_EXTRA_DOWNLOADS = https://registry.npmjs.org/monaco-editor/-/monaco-editor-0.52.2.tgz
 AGX_AGENT_LICENSE = Apache-2.0, MIT
 AGX_AGENT_LICENSE_FILES = LICENSE monaco/LICENSE monaco/ThirdPartyNotices.txt
-AGX_AGENT_DEPENDENCIES = agx-opencode python3
+AGX_AGENT_DEPENDENCIES = agx-opencode python3 python-websocket-client
 AGX_AGENT_ASSETS = $(BR2_EXTERNAL_AGX_PATH)/../apps/agent
 
 define AGX_AGENT_EXTRACT_CMDS

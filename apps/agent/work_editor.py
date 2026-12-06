@@ -39,7 +39,7 @@ class Editor:
                 if evidence is None:
                     from work_history import legacy_changes
                     with database() as db:
-                        evidence = legacy_changes(db, root, row)
+                        evidence = legacy_changes(db, root, self.state / entry_id, row)
         status = ("This folder is unavailable." if root is None or not root.is_dir()
                   else "No file changes were recorded for this run." if evidence is None
                   else "Partial history from earlier agent tool records." if evidence.get("legacy")

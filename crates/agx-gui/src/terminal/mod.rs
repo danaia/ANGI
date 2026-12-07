@@ -149,6 +149,11 @@ impl App {
             return false;
         };
         let rows = render::rows(&term);
+        let content = term.renderable_content();
+        let cursor = content.cursor.point;
+        let offset = content.display_offset;
+        let show_cursor = content.mode.contains(TermMode::SHOW_CURSOR);
+        drop(term);
         if session.starting
             && (session.signals.exited.load(Ordering::Acquire)
                 || rows.iter().flatten().any(|run| !run.text.trim().is_empty()))
@@ -156,19 +161,13 @@ impl App {
             session.starting = false;
         }
         global.set_busy(session.starting);
-        // Each window snapshot publishes a new row model when its content changes.
-        // Nested Slint models otherwise retain glyph bindings from an earlier snapshot.
-        state.rows = Rc::new(VecModel::from(
-            rows.iter().map(|r| render::model(r)).collect::<Vec<_>>(),
-        ));
-        state.previous = rows;
-        let content = term.renderable_content();
-        let y = content.cursor.point.line.0 + content.display_offset as i32;
-        global.set_cursor_col(content.cursor.point.column.0 as i32);
+        if render::publish(&mut state.rows, &mut state.previous, rows) {
+            global.set_rows(ModelRc::from(state.rows.clone()));
+        }
+        let y = cursor.line.0 + offset as i32;
+        global.set_cursor_col(cursor.column.0 as i32);
         global.set_cursor_row(y);
-        global.set_cursor_visible(
-            content.mode.contains(TermMode::SHOW_CURSOR) && y >= 0 && y < (size.lines as i32),
-        );
+        global.set_cursor_visible(show_cursor && y >= 0 && y < (size.lines as i32));
         global.set_title(format!("Terminal · {}", *session.signals.title.lock().unwrap()).into());
         global.set_status(
             format!(
@@ -180,16 +179,14 @@ impl App {
                 } else {
                     "Terminal"
                 },
-                if content.display_offset > 0 {
-                    format!(" · ↑ {} lines", content.display_offset)
+                if offset > 0 {
+                    format!(" · ↑ {offset} lines")
                 } else {
                     String::new()
                 }
             )
             .into(),
         );
-        drop(term);
-        global.set_rows(ModelRc::from(state.rows.clone()));
         state.tabs(ui);
         true
     }
@@ -218,7 +215,11 @@ impl App {
     }
 
     /// Opens the Terminal window and adds a tab running the selected program.
-    fn terminal_launch(&mut self, ui: &AppWindow, start: impl FnOnce(Size) -> std::io::Result<Session>) {
+    fn terminal_launch(
+        &mut self,
+        ui: &AppWindow,
+        start: impl FnOnce(Size) -> std::io::Result<Session>,
+    ) {
         self.terminal_select(ui, crate::wm::Kind::Terminal);
         self.desk.open(self.terminal_kind);
         self.refresh(ui);
@@ -401,6 +402,8 @@ impl App {
     }
 }
 pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> Timer {
+    ui.global::<Terminal>()
+        .set_windows(ModelRc::from(app.borrow().terminal_views.clone()));
     let (weak, state) = (ui.as_weak(), app.clone());
     ui.global::<Terminal>().on_action(move |action, index| {
         if let (Some(ui), Ok(mut app)) = (weak.upgrade(), state.try_borrow_mut()) {

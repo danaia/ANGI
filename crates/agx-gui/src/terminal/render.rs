@@ -7,7 +7,8 @@ use alacritty_terminal::{
     term::{cell::Flags, color::Colors},
     vte::ansi::{Color, Rgb},
 };
-use slint::{ModelRc, VecModel};
+use slint::{Model, ModelRc, VecModel};
+use std::rc::Rc;
 const ANSI: [u32; 16] = [
     0x151820, 0xf7768e, 0x9ece6a, 0xe0af68, 0x7aa2f7, 0xbb9af7, 0x7dcfff, 0xc0caf5, 0x565f89,
     0xff9eae, 0xb9f27c, 0xffd98e, 0x9dbaff, 0xd5b5ff, 0xa4e6ff, 0xffffff,
@@ -109,15 +110,11 @@ pub(super) fn rows(term: &Term<Proxy>) -> Vec<Vec<Run>> {
             // Pebble dark line-strong: a neutral selection that keeps ANSI text legible.
             bg = slint::Color::from_rgb_u8(69, 69, 69);
         }
-        let mut text = if cell.flags.contains(Flags::HIDDEN) {
+        let character = if cell.flags.contains(Flags::HIDDEN) {
             ' '
         } else {
             cell.c
-        }
-        .to_string();
-        if let Some(extra) = cell.zerowidth() {
-            text.extend(extra);
-        }
+        };
         let run = Run {
             col: item.point.column.0,
             cells: if cell.flags.contains(Flags::WIDE_CHAR) {
@@ -125,7 +122,7 @@ pub(super) fn rows(term: &Term<Proxy>) -> Vec<Vec<Run>> {
             } else {
                 1
             },
-            text,
+            text: String::new(),
             fg,
             bg,
             bold: cell.flags.contains(Flags::BOLD),
@@ -133,7 +130,8 @@ pub(super) fn rows(term: &Term<Proxy>) -> Vec<Vec<Run>> {
             underline: cell.flags.intersects(Flags::ALL_UNDERLINES),
             strike: cell.flags.contains(Flags::STRIKEOUT),
         };
-        if let Some(last) = rows[y].last_mut().filter(|last| {
+        let row = &mut rows[y];
+        let merged = row.last().is_some_and(|last| {
             last.col + last.cells == run.col
                 && last.fg == run.fg
                 && last.bg == run.bg
@@ -141,16 +139,45 @@ pub(super) fn rows(term: &Term<Proxy>) -> Vec<Vec<Run>> {
                 && last.italic == run.italic
                 && last.underline == run.underline
                 && last.strike == run.strike
-        }) {
-            last.text.push_str(&run.text);
-            last.cells += run.cells;
+        });
+        if merged {
+            row.last_mut().unwrap().cells += run.cells;
         } else {
-            rows[y].push(run);
+            row.push(run);
+        }
+        let text = &mut row.last_mut().unwrap().text;
+        text.push(character);
+        if let Some(extra) = cell.zerowidth() {
+            text.extend(extra);
         }
     }
     rows
 }
-pub(super) fn model(runs: &[Run]) -> TerminalRow {
+
+/// Preserve row model identity across streaming updates and replace the inner
+/// runs model only where glyphs or styles changed.
+pub(super) fn publish(
+    model: &mut Rc<VecModel<TerminalRow>>,
+    previous: &mut Vec<Vec<Run>>,
+    rows: Vec<Vec<Run>>,
+) -> bool {
+    if previous.len() != rows.len() {
+        *model = Rc::new(VecModel::from(
+            rows.iter().map(|row| row_model(row)).collect::<Vec<_>>(),
+        ));
+        *previous = rows;
+        return true;
+    }
+    for (index, (old, next)) in previous.iter_mut().zip(rows).enumerate() {
+        if *old != next {
+            model.set_row_data(index, row_model(&next));
+            *old = next;
+        }
+    }
+    false
+}
+
+fn row_model(runs: &[Run]) -> TerminalRow {
     TerminalRow {
         runs: ModelRc::new(VecModel::from(
             runs.iter()
@@ -172,6 +199,42 @@ pub(super) fn model(runs: &[Run]) -> TerminalRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn streaming_updates_only_replace_the_changed_row_model() {
+        let run = |text: &str| Run {
+            text: text.into(),
+            col: 0,
+            cells: text.len(),
+            fg: Default::default(),
+            bg: Default::default(),
+            bold: false,
+            italic: false,
+            underline: false,
+            strike: false,
+        };
+        let mut model = Rc::new(VecModel::default());
+        let mut previous = Vec::new();
+        assert!(publish(
+            &mut model,
+            &mut previous,
+            vec![vec![run("unchanged")], vec![run("before")]],
+        ));
+        let stable_model = model.clone();
+        let stable_row = model.row_data(0).unwrap().runs;
+        let changed_row = model.row_data(1).unwrap().runs;
+        assert!(!publish(
+            &mut model,
+            &mut previous,
+            vec![vec![run("unchanged")], vec![run("after")]],
+        ));
+        assert!(Rc::ptr_eq(&stable_model, &model));
+        assert!(stable_row == model.row_data(0).unwrap().runs);
+        let next = model.row_data(1).unwrap().runs;
+        assert!(changed_row != next);
+        assert_eq!(next.row_data(0).unwrap().text.as_str(), "after");
+    }
+
     #[test]
     fn xterm_cube_and_grayscale() {
         assert_eq!(palette(16), Rgb { r: 0, g: 0, b: 0 });

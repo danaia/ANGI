@@ -34,13 +34,17 @@ def write_report(run, summary, paths, *, verification=None):
     if verification is not None:
         report["verification"] = verification
     atomic_write(run / "report.json", report)
+    from agent_preview import after_report
+    preview = verification.get("preview") if verification else None
+    if preview:
+        after_report(run, verified_preview=preview)
     import graph_capture
     graph_capture.run_report(run.parent, run.name, summary, folders)
     from work_changes import finish
     try:
         finish(run)
-        from agent_preview import after_report
-        after_report(run)
+        if not preview:
+            after_report(run)
     except OSError as error:
         print(f"ANGI could not capture the changed files: {error}", flush=True)
 

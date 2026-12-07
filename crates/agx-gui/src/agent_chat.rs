@@ -23,9 +23,9 @@ fn parse_reply(stdout: &[u8]) -> Result<Reply, String> {
     })
 }
 
-fn ask(message: &str, session_id: &str, folder: &str, project: &str, files: &[PathBuf]) -> Result<Reply, String> {
+fn ask(message: &str, session_id: &str, folder: &str, project: &str, files: &[PathBuf], harness: &str) -> Result<Reply, String> {
     let mut command = Command::new("/usr/bin/agent");
-    command.arg("chat-turn");
+    command.args(["--harness", harness, "chat-turn"]);
     if session_id.is_empty() {
         command.arg("--new");
     } else {
@@ -68,11 +68,11 @@ fn append(chat: &AgentChat<'_>, message: ChatMessage) {
 
 pub(super) fn install(ui: &AppWindow, attachments: &Rc<Attachments>) -> Timer {
     set_messages(&ui.global::<AgentChat>(), Vec::new());
-    let (requests, worker) = mpsc::channel::<(String, String, String, String, Vec<PathBuf>)>();
+    let (requests, worker) = mpsc::channel::<(String, String, String, String, Vec<PathBuf>, &str)>();
     let (replies, answers) = mpsc::channel();
     std::thread::spawn(move || {
-        for (message, session_id, folder, project, files) in worker {
-            if replies.send(ask(&message, &session_id, &folder, &project, &files)).is_err() {
+        for (message, session_id, folder, project, files, harness) in worker {
+            if replies.send(ask(&message, &session_id, &folder, &project, &files, harness)).is_err() {
                 break;
             }
         }
@@ -94,7 +94,8 @@ pub(super) fn install(ui: &AppWindow, attachments: &Rc<Attachments>) -> Timer {
         let folder = scope.get_chat_folder().to_string();
         let project = scope.get_project().to_string();
         let session_id = chat.get_session_id().to_string();
-        let _ = requests.send((text.to_string(), session_id, folder, project, files));
+        let harness = crate::agent_swarm::harness(scope.get_chat_harness());
+        let _ = requests.send((text.to_string(), session_id, folder, project, files, harness));
     });
     let weak = ui.as_weak();
     ui.global::<AgentChat>().on_new_chat(move || {

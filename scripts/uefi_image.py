@@ -97,7 +97,11 @@ def check_uefi(images, board):
         for path in ("usr/bin/agent", "usr/bin/opencode", "usr/bin/python3",
                      "usr/libexec/agx-agent/providers.py", "usr/libexec/agx-agent/swarm_checks.py",
                      "usr/libexec/agx-agent/browser_smoke.py",
-                     "usr/share/agx/agent/profiles/builder-reasoning.js"):
+                     "usr/libexec/agx-agent/acceptance_plan.py",
+                     "usr/libexec/agx-agent/compaction_memory.py",
+                     "usr/share/agx/agent/profiles/compaction-memory.js",
+                     "usr/share/agx/agent/profiles/builder-reasoning.js",
+                     "usr/share/agx/agent/profiles/coordination-reasoning.js"):
             if b"Inode:" not in read_root(path, "stat"):
                 raise ValueError(f"The x86 image is missing an ANGI agent runtime file: /{path}")
         files.extend(("usr/libexec/opencode/opencode", "usr/bin/herdr"))
@@ -107,7 +111,8 @@ def check_uefi(images, board):
         if board["id"] == "x86-desktop" and "BR2_PACKAGE_AGX_WEB=y" not in options:
             raise ValueError("The x86 desktop image must include ANGI Web")
         if "BR2_PACKAGE_AGX_WEB=y" in options:
-            files.extend(("usr/libexec/agx-web", "usr/libexec/wpe-webkit-2.0/WPEWebProcess", "usr/bin/bwrap"))
+            files.extend(("usr/libexec/agx-web", "usr/libexec/agx-web-smoke",
+                          "usr/libexec/wpe-webkit-2.0/WPEWebProcess", "usr/bin/bwrap"))
             webkit = "usr/lib/libWPEWebKit-2.0.so.1"
             library = (target / webkit).resolve(strict=True)
             if b"Inode:" not in read_root(webkit, "stat"):

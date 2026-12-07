@@ -1,7 +1,7 @@
 //! Independent terminal window contexts and UI snapshots.
 use super::State;
 use crate::{App, AppWindow, Terminal, TerminalView, wm::Kind};
-use slint::{ComponentHandle, Model, ModelRc};
+use slint::{ComponentHandle, Model};
 impl App {
     pub(crate) fn terminal_select(&mut self, ui: &AppWindow, kind: Kind) {
         if !kind.is_terminal() || kind == self.terminal_kind {
@@ -101,8 +101,6 @@ impl App {
                 self.terminal_views.set_row_data(index, snapshot(ui));
             }
         }
-        ui.global::<Terminal>()
-            .set_windows(ModelRc::from(self.terminal_views.clone()));
         if let Some(kind) = self.desk.focused().filter(|k| k.is_terminal()) {
             self.terminal_select(ui, kind);
         }

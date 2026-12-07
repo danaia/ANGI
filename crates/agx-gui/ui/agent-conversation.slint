@@ -7,7 +7,7 @@ import { AgentProviders } from "agent-providers.slint";
 import { AgentScope, ModeSwitch, ScopeTip } from "agent-scope.slint";
 import { HoverDwell, HoverTip } from "hover-tip.slint";
 import { AgentKnowledge } from "agent-knowledge.slint";
-import { Icons } from "pebble/pebble.slint";
+import { Hint, Icons, Select } from "pebble/pebble.slint";
 import { AngiBug } from "agent-bug.slint";
 import { AgentVoice, VoiceAlert, VoiceBar } from "agent-voice.slint";
 import { VoiceSetup } from "agent-voice-setup.slint";
@@ -131,6 +131,28 @@ component AgentComposer inherits Rectangle {
         }
         if AgentChat.attach-notice != "": AgentText {
             text: AgentChat.attach-notice; color: Theme.danger; font-size: Theme.text-small; wrap: word-wrap;
+        }
+        if AgentScope.mode != "os": HorizontalLayout {
+            spacing: Theme.space-2;
+            Hint { text: "Harness"; vertical-alignment: center; }
+            if !root.chatting: Select {
+                width: 144px; height: 36px;
+                accessible-label: "Harness";
+                open-above: true;
+                model: ["OpenCode", "Pi", "Hermes"];
+                current-index <=> AgentScope.project-harness;
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            if root.chatting: Select {
+                width: 144px; height: 36px;
+                accessible-label: "Harness";
+                open-above: true;
+                model: ["OpenCode", "Pi", "Hermes"];
+                current-index <=> AgentScope.chat-harness;
+                enabled: !AgentChat.busy && AgentChat.session-id == "";
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            Rectangle { horizontal-stretch: 1; }
         }
         field := Flickable {
             height: min(124px, max(48px, input.preferred-height + 6px));

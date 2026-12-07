@@ -1,4 +1,4 @@
-"""Run scoped desktop and mobile Chromium smoke checks on a static bundle."""
+"""Serve scoped static previews and check them at desktop and mobile sizes."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -11,6 +11,8 @@ from threading import Thread
 import time
 from urllib.parse import quote
 from urllib.request import urlopen
+
+import web_smoke
 
 VIEWPORTS = ((1536, 1024, False), (390, 844, True))
 
@@ -137,47 +139,59 @@ def connect(port_file, process):
         raise RuntimeError(f"Could not connect to Chromium DevTools: {error}") from error
 
 
+def use_angi_web():
+    return not os.environ.get("AGX_SWARM_CHROMIUM") and web_smoke.available()
+
+
 def run(page, expected, script, log):
-    executable = chromium()
-    if not executable:
-        return {"status": "unavailable", "detail": "Chromium is unavailable. Install it or set AGX_SWARM_CHROMIUM to its executable."}
+    use_web = use_angi_web()
+    executable = None if use_web else chromium()
+    if not (use_web or executable):
+        return {"status": "unavailable", "engine": "Browser", "detail": "ANGI Web and Chromium verification are unavailable."}
     # Serve only the built directory, to a loopback port, with an ephemeral browser profile.
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(StaticBundle, directory=str(page.parent))) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         entry = "" if page.name == "index.html" else quote(page.name)
         url = f"http://127.0.0.1:{server.server_port}/{entry}"
         try:
-            with tempfile.TemporaryDirectory(prefix="angi-browser-") as profile, log.open("w") as output:
-                arguments = [executable, "--headless", "--ozone-platform=headless", "--disable-gpu",
-                             "--disable-background-networking", "--no-first-run", "--remote-debugging-port=0",
-                             f"--user-data-dir={profile}", "about:blank"]
-                with subprocess.Popen(arguments, stdin=subprocess.DEVNULL,
-                                      stdout=output, stderr=subprocess.STDOUT) as process:
-                    try:
-                        socket = connect(Path(profile) / "DevToolsActivePort", process)
-                        try:
-                            client = DevTools(socket)
-                            client.call("Page.enable")
-                            client.call("Runtime.enable")
-                            results = []
-                            for viewport in VIEWPORTS:
-                                detail = ""
-                                try:
-                                    inspect(client, f"{url}?viewport={viewport[0]}", viewport, expected, script)
-                                except (OSError, ValueError, RuntimeError, TimeoutError) as error:
-                                    detail = str(error)
-                                results.append({"viewport": list(viewport[:2]), "passed": not detail, "detail": detail})
-                        finally:
-                            socket.close()
-                    finally:
-                        if process.poll() is None:
-                            process.terminate()
-                            try:
-                                process.wait(timeout=3)
-                            except subprocess.TimeoutExpired:
-                                process.kill()
-                return {"status": "passed" if all(item["passed"] for item in results) else "failed", "viewports": results}
-        except (OSError, ImportError, ValueError, RuntimeError, TimeoutError, StopIteration) as error:
-            return {"status": "unavailable", "detail": str(error)}
+            if use_web:
+                return web_smoke.run(url, VIEWPORTS, expected, script, log)
+            return run_chromium(executable, url, expected, script, log)
         finally:
             server.shutdown()
+
+
+def run_chromium(executable, url, expected, script, log):
+    try:
+        with tempfile.TemporaryDirectory(prefix="angi-browser-") as profile, log.open("w") as output:
+            arguments = [executable, "--headless", "--ozone-platform=headless", "--disable-gpu",
+                         "--disable-background-networking", "--no-first-run", "--remote-debugging-port=0",
+                         f"--user-data-dir={profile}", "about:blank"]
+            with subprocess.Popen(arguments, stdin=subprocess.DEVNULL,
+                                  stdout=output, stderr=subprocess.STDOUT) as process:
+                try:
+                    socket = connect(Path(profile) / "DevToolsActivePort", process)
+                    try:
+                        client = DevTools(socket)
+                        client.call("Page.enable")
+                        client.call("Runtime.enable")
+                        results = []
+                        for viewport in VIEWPORTS:
+                            detail = ""
+                            try:
+                                inspect(client, f"{url}?viewport={viewport[0]}", viewport, expected, script)
+                            except (OSError, ValueError, RuntimeError, TimeoutError) as error:
+                                detail = str(error)
+                            results.append({"viewport": list(viewport[:2]), "passed": not detail, "detail": detail})
+                    finally:
+                        socket.close()
+                finally:
+                    if process.poll() is None:
+                        process.terminate()
+                        try:
+                            process.wait(timeout=3)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+            return {"status": "passed" if all(item["passed"] for item in results) else "failed", "viewports": results, "engine": "Chromium"}
+    except (OSError, ImportError, ValueError, RuntimeError, TimeoutError, StopIteration) as error:
+        return {"status": "unavailable", "engine": "Chromium", "detail": str(error)}

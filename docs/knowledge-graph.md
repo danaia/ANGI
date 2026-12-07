@@ -32,6 +32,24 @@ stale, never instructions. Agents that can run commands (OS and Project) are als
 `agent memory note "TEXT"`. Memory is chosen before the new request is itself remembered, and a chat never
 recalls itself.
 
+### Continuing after compaction
+
+Chat, single-agent work and each Herdr pane use the same continuation
+mechanism. When OpenCode compacts, ANGI gives it the original request, the role
+assignment, recent user and peer messages, open tasks and any recorded swarm
+verification. The next model request receives this context with the new
+summary. Recent instructions and verified results take precedence over older
+summary claims.
+
+The graph keeps the latest decisions, progress, open steps and blockers that
+OpenCode summarizes, linked to the work or conversation that produced them.
+Each OpenCode session has one rolling checkpoint. The handoff is capped at
+2,150 characters, and the graph keeps up to 1,000 recent checkpoints. There
+is no ANGI limit on how many times a session can compact. OpenCode and the
+model still determine what fits in each request. Continuation checkpoints
+follow the Memory switch and are removed when their work or conversation
+is forgotten.
+
 ## The Memory view
 
 Agent Angi's header has a graph button (*What ANGI remembers*). It opens a view of everything ANGI holds:

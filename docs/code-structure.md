@@ -23,7 +23,9 @@ Existing large files should be evaluated when touched, rather than forcing unrel
 
 The Jetson build dispatches from `scripts/build.sh` to `scripts/build-yocto.sh`.
 `yocto/meta-angi` owns the Jetson machine configuration, systemd integration,
-and packaging for the shared Cargo workspaces. Existing boards use Buildroot.
+and packaging for the shared Cargo workspaces. Its `agx-whisper` recipe builds
+the local speech executable for `agx-agent`. Voice model downloads belong to
+the desktop account. Existing boards use Buildroot.
 See the [Jetson development guide](jetson-orin-nano-super.md).
 
 `agx-core/src/graphics.rs` reads DRM inventory and optional Tegra telemetry.
@@ -186,15 +188,24 @@ ranks exposure by bind address and conventional management ports.
 `ui/panels.slint` displays the network exposure score and its reason below
 the CPU readings.
 
-Native Terminal is isolated under `src/terminal/`: `session.rs` owns Alacritty's PTY/parser threads, shell startup, resize and child cleanup; `keys.rs` encodes xterm keys and bracketed paste; `render.rs` converts terminal cells to reusable styled row runs; `input.rs` handles selection, mouse reports, scrolling, terminal shortcuts and chrome hits; `mod.rs` composes sessions, tabs, search and model updates. `ui/terminal.slint` owns its native chrome and glyph presentation. `scripts/build-terminal.sh`, `package-terminal-runtime.py` and `deploy-terminal.sh` build and stage the bounded CLI runtime and locale data without replacing boot libraries.
+Native Terminal is isolated under `src/terminal/`: `session.rs` owns Alacritty's PTY/parser threads, shell startup, resize and child cleanup; `keys.rs` encodes xterm keys and bracketed paste; `render.rs` converts terminal cells to styled row runs and publishes only changed rows to Slint; `input.rs` handles selection, mouse reports, scrolling, terminal shortcuts and chrome hits. Pointer motion samples terminal state without waiting for the PTY parser, while presses and releases retain their order. `mod.rs` composes sessions, tabs, search and model updates. `ui/terminal.slint` owns its native chrome and glyph presentation. `scripts/build-terminal.sh`, `package-terminal-runtime.py` and `deploy-terminal.sh` build and stage the bounded CLI runtime and locale data without replacing boot libraries.
 
 OpenCode's vendor executable is pinned in `buildroot/package/agx-opencode/`; `apps/opencode/launch.sh` owns its private NVMe environment and preserves the caller's working directory. `scripts/build-opencode.sh`, `package-opencode-runtime.py` and `deploy-opencode.sh` handle its verified binary and Git/search runtime. The packager preserves Git's hard links and leaves OpenCode's embedded runtime unstripped. GUI launch uses a Terminal session directly; the TUI reuses its existing foreground-process handoff. The data-volume mount script prepares the sticky per-account storage parent after mounting.
 
 The development swarm lives in `apps/agent/`: `agent.sh` owns private runtime
 environment setup; `main.py` dispatches commands; `ui.py` owns the build-brief
-form; `session.py` owns Herdr lifecycle and queued delivery; `messaging.py`
+form; `session.py` owns Herdr lifecycle, queued delivery, and review feedback; `messaging.py`
 owns durable peer mail. `swarm_checks.py` records revision-bound build and
-verification evidence, and `browser_smoke.py` owns headless Chromium checks.
+verification evidence and hands the checked preview to `work_history.py`
+for human review. `check_failures.py` tracks repeated outcomes in the durable
+mail store and queues an escalation to the orchestrator. `browser_smoke.py` serves scoped preview bundles and
+selects the browser backend. `web_smoke.py` drives ANGI Web's sandboxed
+viewport verifier in `apps/web/smoke.c`.
+`acceptance_plan.py` validates the project plan that the runner snapshots at
+launch and uses for independent fixed checks.
+The shared OpenCode plugin `profiles/compaction-memory.js` calls
+`compaction_memory.py` to recover session anchors and maintain one rolling
+continuation checkpoint on the corresponding knowledge graph node.
 Buildroot and Yocto install the same role profiles and worker. The development
 skill and role profiles are separate assets. `angi-root.c` is the small administrator execution boundary;
 `sdk-env.sh` and `angi-build.sh` own native build configuration. SDK preparation,
@@ -220,6 +231,8 @@ The GUI file-size heat map is isolated in `src/storage/`: `scan.rs` discovers mo
 Workspace 1's bulk cache cleanup uses `src/storage/cache.rs` for its bounded allowlist, system-drive filtering and SHA-512 verification, `cache_dialog.rs` for preview and confirmation state, and `ui/cache-dialog.slint` for the modal. Bulk cleanup does not use the file tile risk estimate to authorize removal.
 
 Agent Angi’s workspace welcome and prompt live in `ui/agent.slint`; `runtime.rs` routes submissions to the native terminal, and `apps/agent/main.py` accepts the brief and launches the existing Herdr session. A swarm outlives the terminal tab that started it, so `agent_swarm.rs` watches `/proc` off the UI thread for the account's Herdr servers, `angi-*` agents and mail-delivery workers and publishes the counts that show the prompt's "Open Herdr" banner, whose Stop button (after a confirmation) ends all of them (SIGTERM, then SIGKILL for stragglers); `terminal/herdr.rs` handles the button by focusing a tab that is already a live Herdr client (`Session::runs_herdr`) or else starting one that runs `agent attach`, which `session.py` points at the newest swarm whose server is still up.
+
+`ui/swarm-question.slint` owns the desktop question dialog. `swarm_question.rs` relays requests and replies through a persistent agent subprocess off the UI thread. `apps/agent/swarm_questions.py` pairs replies with live OpenCode requests in per-run state.
 
 `terminal/windows.rs` owns independent terminal window contexts and per-window UI snapshots. The window manager assigns each added terminal a stable identity; workspace 3 seeds one full-height left terminal and two stacked right terminals. Terminal sessions, tabs, search and input state remain local to each window.
 

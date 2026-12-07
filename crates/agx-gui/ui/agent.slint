@@ -39,7 +39,7 @@ component HerdrCta inherits Rectangle {
             horizontal-stretch: 1; alignment: center; spacing: 2px;
             Text {
                 text: AgentAngi.stopping ? "Stopping agents…" : root.confirming ? "Stop all \{AgentAngi.running-agents}?"
-                    : AgentAngi.running-agents == 1 ? "1 agent running" : "\{AgentAngi.running-agents} agents running";
+                    : AgentAngi.running-agents == 1 ? "1 agent pane open" : "\{AgentAngi.running-agents} agent panes open";
                 color: AgentAngi.stopping ? Theme.warning : root.confirming ? Theme.danger : Theme.success;
                 font-size: Theme.text-body-sm; font-weight: 600; overflow: elide;
             }

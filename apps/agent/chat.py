@@ -124,6 +124,11 @@ def turn(state, message, new=False, timeout=300, folder=None, session_id=None, a
 
     The desktop continues a particular conversation by ID. The CLI also accepts the legacy continuation flag.
     """
+    from harnesses import selected
+    harness = selected()
+    if harness != "opencode":
+        from chat_alternate import turn as alternate
+        return alternate(state, harness, message, folder, session_id, attachments, timeout)
     import history
     import sqlite3
     from agent_preview import show_chat_saves

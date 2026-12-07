@@ -159,7 +159,11 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let single = scope.get_single_agent();
                 let run = match scope.get_mode().as_str() {
                     "project" if scope.get_project().is_empty() => return,
-                    "project" => terminal::AgentRun::Project { folder: scope.get_project().to_string(), single },
+                    "project" => terminal::AgentRun::Project {
+                        folder: scope.get_project().to_string(),
+                        single,
+                        harness: crate::agent_swarm::harness(scope.get_project_harness()),
+                    },
                     // Chat is the bubble view's own send; it never opens a terminal.
                     "chat" => return,
                     _ => terminal::AgentRun::Os { single },
@@ -219,6 +223,7 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
     crate::drivers::install(&ui);
     let _library_watch = crate::library::install(&ui, &app);
     crate::agent_swarm::install(&ui, &app);
+    crate::swarm_question::install(&ui);
     let _open_watch = crate::open_request::install(&ui, &app);
     app.borrow().refresh(&ui);
 

@@ -209,7 +209,8 @@ controls active.
 
 Sound and volume controls use the existing ANGI PulseAudio client and
 local permissions. On Jetson, udev handles wired audio discovery and BlueZ
-supplies Bluetooth audio.
+supplies Bluetooth audio. Default ALSA capture follows the PulseAudio input
+selected in ANGI, including a Bluetooth hands-free microphone.
 
 The image includes the Tailscale installer and its ARM64 payload. In the
 launcher, open **Install**, choose **Tailscale**, and select **Install**. Then

@@ -40,13 +40,32 @@ def prepare(state, project, brief="", *, legacy=False):
 
 
 def launch(state, brief, project=None):
+    import harnesses
+
     project = validate_project(project) if project is not None else None
-    workdir = prepare(state, project, brief)
+    harness = harnesses.selected() if project is not None else "opencode"
     run = state / ("angi-single-" + time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}")
-    run.mkdir(mode=0o700)
+    if harness == "opencode":
+        workdir = prepare(state, project, brief)
+        command = ["opencode", "--agent", AGENT, "--prompt", brief]
+    else:
+        workdir = project
+        env, models = harnesses.prepare(harness, run / harness)
+        os.environ.update(env)
+        os.chdir(workdir)
+        session.install_skills()
+        memory = graph_recall.prompt_text(state, "project", brief, project, shell=True)
+        profile = json.loads(config(project, memory))["agent"][AGENT]["prompt"]
+        command = [
+            harness, *harnesses.arguments(harness, models["single"], f"{profile}\n\nUser brief\n{brief}")
+        ]
+    run.mkdir(mode=0o700, exist_ok=harness != "opencode")
     mode = "os" if project is None else "project"
     folder = str(project) if project is not None else None
-    (run / "run.json").write_text(json.dumps({"mode": mode, "project": folder, "solo": True, "brief": brief}, indent=2))
+    manifest = {"mode": mode, "project": folder, "solo": True, "brief": brief}
+    if harness != "opencode":
+        manifest["harness"] = harness
+    (run / "run.json").write_text(json.dumps(manifest, indent=2))
     graph_capture.run_started(state, run.name, mode, brief, folder)
     from work_changes import begin
     begin(run, workdir)
@@ -54,7 +73,7 @@ def launch(state, brief, project=None):
     marker.write_text(run.name)
     marker.replace(state / MARKER)
     os.environ.update(AGX_SWARM_RUN=str(run), AGX_SWARM_ROLE=SINGLE_ROLE)
-    os.execvp("opencode", ["opencode", "--agent", AGENT, "--prompt", brief])
+    os.execvp(command[0], command)
 
 
 def resume(state):
@@ -75,6 +94,15 @@ def resume(state):
         raise ValueError("The saved single-agent run is missing.")
     project = validate_project(row["folder"]) if row["mode"] == "project" else None
     workdir = project if project is not None else OS_SOURCE
+    harness = json.loads((run / "run.json").read_text()).get("harness", "opencode")
+    if harness != "opencode":
+        from harnesses import prepare as prepare_harness
+        env, _ = prepare_harness(harness, run / harness)
+        os.environ.update(env, AGX_SWARM_RUN=str(run), AGX_SWARM_ROLE=SINGLE_ROLE)
+        os.chdir(workdir)
+        args = ["--continue"] if harness == "pi" else ["chat", "--continue"]
+        os.execvp(harness, [harness, *args])
+        return
     with database() as db:
         identifier = matching_session(db, str(workdir), row["brief"], row["updated"], agent=AGENT)
     if identifier is None:

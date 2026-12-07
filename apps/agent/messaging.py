@@ -31,14 +31,19 @@ def database(run):
         connection.close()
 
 
-def enqueue(run, sender, recipient, body):
+def insert_mail(connection, sender, recipient, body):
     if recipient not in ROLES:
         raise ValueError("Choose orchestrator, builder, or tester.")
     if not body.strip() or len(body) > 100000:
         raise ValueError("Messages must contain 1–100000 characters.")
+    cursor = connection.execute("INSERT INTO mail(sender,recipient,body,created) VALUES(?,?,?,?)",
+                                (sender, recipient, body, time.time()))
+    return cursor.lastrowid
+
+
+def enqueue(run, sender, recipient, body):
     with database(run) as connection:
-        cursor = connection.execute("INSERT INTO mail(sender,recipient,body,created) VALUES(?,?,?,?)", (sender, recipient, body, time.time()))
-        return cursor.lastrowid
+        return insert_mail(connection, sender, recipient, body)
 
 
 def send(recipient, body):
@@ -50,9 +55,19 @@ def send(recipient, body):
     print(f"Queued message {identifier} to {recipient}.")
 
 
-def inbox():
+def inbox(identifier=None):
     run = current_run()
     role = os.environ.get("AGX_SWARM_ROLE", "orchestrator")
     with database(run) as connection:
-        rows = connection.execute("SELECT id,sender,body,delivered FROM mail WHERE recipient=? ORDER BY id DESC LIMIT 30", (role,)).fetchall()
+        if identifier is None:
+            rows = connection.execute("SELECT id,sender,body,delivered FROM mail WHERE recipient=? AND delivered=1 "
+                                      "ORDER BY id DESC LIMIT 30", (role,)).fetchall()
+        else:
+            # The recipient can read its startup assignment while the
+            # dispatcher is still waiting for Herdr to confirm submission.
+            rows = connection.execute("SELECT id,sender,body,delivered FROM mail "
+                                      "WHERE recipient=? AND id=? AND delivered IN (0,1)",
+                                      (role, identifier)).fetchall()
+            if not rows:
+                raise ValueError("No assignment with that ID for this swarm role.")
     print(json.dumps([dict(zip(("id", "from", "text", "delivered"), row)) for row in rows], indent=2))

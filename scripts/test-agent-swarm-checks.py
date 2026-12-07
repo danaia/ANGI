@@ -2,15 +2,18 @@
 """Check that a browser failure prevents a verified report for a green native build."""
 from contextlib import redirect_stdout
 import io
+import json
 import os
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/agent"))
 from messaging import database
+from acceptance_plan import PLAN, read_plan
 from swarm_checks import check, load, tick, verify
 from work_history import write_report
 
@@ -63,12 +66,16 @@ class VerifiedBuild(unittest.TestCase):
             tick(self.run, self.root)
             self.assertFalse((self.run / "report.json").exists())
             self.submit()
-            with patch("work_history.write_report", wraps=write_report) as save:
+            with patch("work_history.write_report", wraps=write_report) as save, patch("agent_preview.request") as preview:
+                (self.run / "preview-shown.json").write_text("{}")
                 tick(self.run, self.root)
                 tick(self.run, self.root)
                 save.assert_called_once()
+                preview.assert_called_once_with(self.root / "dist/index.html")
             browser.assert_called_once()
-        self.assertIn("Chromium passed", load(self.run / "report.json")["summary"])
+        summary = load(self.run / "report.json")["summary"]
+        self.assertIn("Ready for human review.", summary)
+        self.assertIn("Chromium passed", summary)
 
     def test_failed_build_retains_browser_requirement(self):
         self.build_preview()
@@ -78,6 +85,136 @@ class VerifiedBuild(unittest.TestCase):
         self.submit()
         tick(self.run, self.root)
         self.assertFalse((self.run / "report.json").exists())
+
+    def test_browser_contract_rejects_a_changed_expectation(self):
+        self.build_preview()
+        with self.assertRaisesRegex(ValueError, "Keep this swarm's recorded browser"):
+            self.command("builder", "build", ["--preview", "dist", "--expect", "Different"])
+        self.assertIsNone(load(self.run / "builder-build.json").get("browser"))
+        self.build_preview()
+        self.assertEqual(load(self.run / "builder-build.json")["browser"]["expect"], ["Queue"])
+
+    def test_repeated_native_failure_escalates_once_and_pass_resets_it(self):
+        (self.root / "check.py").write_text("print('same assertion'); raise SystemExit(1)")
+        command = "exec(open('check.py').read())"
+        for version in ("first", "second", "third"):
+            (self.root / "src").write_text(version)
+            self.assertEqual(self.command("builder", "test", source=command), 1)
+        with database(self.run) as connection:
+            rows = connection.execute("SELECT recipient, body FROM mail").fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][0], "orchestrator")
+        self.assertIn("same assertion", rows[0][1])
+        (self.root / "check.py").write_text("pass")
+        self.assertEqual(self.command("builder", "test", source=command), 0)
+        (self.root / "check.py").write_text("print('same assertion'); raise SystemExit(1)")
+        self.assertEqual(self.command("builder", "test", source=command), 1)
+        with database(self.run) as connection:
+            self.assertEqual(connection.execute("SELECT delivered FROM mail").fetchall(), [(-1,)])
+        self.assertEqual(self.command("builder", "test", source=command), 1)
+        with database(self.run) as connection:
+            self.assertEqual(connection.execute("SELECT delivered FROM mail ORDER BY id").fetchall(), [(-1,), (0,)])
+
+    def test_browser_second_failure_replaces_the_pending_builder_notice(self):
+        failure = {"status": "failed", "detail": "Missing Queue"}
+        with patch("swarm_checks.browser_result", return_value=failure):
+            self.build_preview()
+            tick(self.run, self.root)
+            tick(self.run, self.root)
+            with database(self.run) as connection:
+                self.assertEqual(connection.execute("SELECT recipient, delivered FROM mail").fetchall(),
+                                 [("builder", 0)])
+            self.build_preview()
+            tick(self.run, self.root)
+            self.build_preview()
+            tick(self.run, self.root)
+        with database(self.run) as connection:
+            self.assertEqual(connection.execute("SELECT recipient, delivered FROM mail ORDER BY id").fetchall(),
+                             [("builder", -1), ("orchestrator", 0)])
+
+    def test_external_browser_pass_requires_both_viewports(self):
+        self.build_preview()
+        self.submit()
+        verdict = {"status": "passed", "viewports": [{"viewport": [1536, 1024], "passed": True}]}
+        with patch.dict(os.environ, {"AGX_SWARM_BROWSER_REVIEWER": "/reviewer"}):
+            with patch("swarm_checks.subprocess.run", return_value=SimpleNamespace(stdout=json.dumps(verdict))) as reviewer:
+                tick(self.run, self.root)
+        request = json.loads(reviewer.call_args.kwargs["input"])
+        self.assertEqual(request["build_id"], load(self.run / "builder-build.json")["id"])
+        self.assertEqual(load(self.run / "browser-result.json")["status"], "unavailable")
+        self.assertFalse((self.run / "report.json").exists())
+
+    def test_local_webkit_retries_an_unavailable_browser_for_the_same_build(self):
+        self.build_preview()
+        self.submit()
+        verdict = {"status": "passed", "engine": "ANGI Web (WebKit)"}
+        with patch.dict(os.environ, {"AGX_SWARM_CHROMIUM": "", "AGX_SWARM_BROWSER_REVIEWER": ""}):
+            with patch("web_smoke.available", return_value=False), patch("browser_smoke.chromium", return_value=None):
+                tick(self.run, self.root)
+            previous = load(self.run / "browser-result.json")
+            self.assertEqual(previous["status"], "unavailable")
+            with patch("web_smoke.available", return_value=True), patch("web_smoke.run", return_value=verdict) as review:
+                tick(self.run, self.root)
+                review.assert_called_once()
+        result = load(self.run / "browser-result.json")
+        self.assertEqual(result["id"], previous["id"])
+        self.assertIn("ANGI Web (WebKit) passed", load(self.run / "report.json")["summary"])
+
+    def plan(self, test="pass"):
+        build = "from pathlib import Path; Path('dist').mkdir(exist_ok=True); Path('dist/index.html').write_text('Queue')"
+        raw = {"build": [sys.executable, "-c", build], "test": [sys.executable, "-c", test],
+               "preview": "dist", "expect": ["Queue"]}
+        (self.root / PLAN).parent.mkdir()
+        (self.root / PLAN).write_text(json.dumps(raw))
+        (self.run / "run.json").write_text(json.dumps({"project": str(self.root), "acceptance": read_plan(self.root)}))
+        return build
+
+    def test_fixed_plan_verifies_without_tester_and_reuses_exact_browser_pass(self):
+        build = self.plan()
+        self.assertEqual(self.command("builder", "build", source=build), 0)
+        with patch("swarm_checks.browser_result", return_value={"status": "passed"}) as browser:
+            tick(self.run, self.root)
+            self.assertIn("fixed acceptance plan passed", load(self.run / "report.json")["summary"])
+            self.assertFalse((self.run / "verify.json").exists())
+            self.assertFalse((self.run / "tester-test.json").exists())
+            self.assertEqual(load(self.run / "runner-test.json")["exit"], 0)
+            self.assertEqual(load(self.run / "runner-build.json")["exit"], 0)
+            (self.root / "src").write_text("same output, different source revision")
+            self.assertEqual(self.command("builder", "build", source=build), 0)
+            tick(self.run, self.root)
+            browser.assert_called_once()
+        result = load(self.run / "browser-result.json")
+        self.assertIn("reused_from", result)
+        self.assertEqual(load(self.run / "report.json")["verification"]["revision"],
+                         load(self.run / "builder-build.json")["revision"])
+
+    def test_fixed_failure_is_sent_once_and_cannot_write_green_report(self):
+        build = self.plan(test="raise SystemExit(1)")
+        self.command("builder", "build", source=build)
+        with patch("swarm_checks.browser_result", return_value={"status": "passed"}):
+            tick(self.run, self.root)
+            tick(self.run, self.root)
+        self.assertFalse((self.run / "report.json").exists())
+        self.assertEqual(load(self.run / "runner-test.json")["exit"], 1)
+        with database(self.run) as connection:
+            self.assertEqual(connection.execute("SELECT recipient FROM mail").fetchall(), [("builder",)])
+
+    def test_fixed_plan_rejects_builder_overrides(self):
+        build = self.plan()
+        with self.assertRaisesRegex(ValueError, "acceptance plan"):
+            self.command("builder", "build", source="pass")
+        with self.assertRaisesRegex(ValueError, "acceptance plan"):
+            self.command("builder", "build", ["--preview", "other"], source=build)
+
+    def test_fixed_native_plan_does_not_require_a_browser(self):
+        build = [sys.executable, "-c", "pass"]
+        plan = {"build": build, "test": build, "preview": None, "expect": []}
+        (self.run / "run.json").write_text(json.dumps({"project": str(self.root), "acceptance": plan}))
+        self.command("builder", "build")
+        with patch("swarm_checks.browser_result") as browser:
+            tick(self.run, self.root)
+            browser.assert_not_called()
+        self.assertIsNone(load(self.run / "report.json")["verification"]["browser"])
 
 
 if __name__ == "__main__":

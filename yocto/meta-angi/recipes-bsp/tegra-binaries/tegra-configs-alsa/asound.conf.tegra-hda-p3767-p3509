@@ -1,0 +1,20 @@
+pcm.agx_tegra_hda {
+    type plug
+    slave {
+        pcm "hw:HDA,3"
+        channels 2
+        rate 48000
+    }
+}
+
+pcm.!default {
+    type asym
+    playback.pcm "agx_tegra_hda"
+    capture.pcm "pulse"
+    hint.description "Tegra playback and PulseAudio input"
+}
+
+ctl.!default {
+    type hw
+    card HDA
+}

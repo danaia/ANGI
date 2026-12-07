@@ -15,7 +15,7 @@ S = "${UNPACKDIR}"
 COMPATIBLE_HOST = "aarch64.*-linux"
 INHIBIT_PACKAGE_STRIP = "1"
 INHIBIT_PACKAGE_DEBUG_SPLIT = "1"
-RDEPENDS:${PN} = "bash ca-certificates git python3-modules python3-websocket-client ripgrep util-linux-mountpoint"
+RDEPENDS:${PN} = "agx-whisper bash ca-certificates git python3-modules python3-websocket-client ripgrep util-linux-mountpoint"
 
 do_install() {
     agent="${S}/apps/agent"

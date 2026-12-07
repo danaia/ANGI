@@ -251,7 +251,11 @@ def check(images, expected_board=None):
     packed_files.extend((*driver_files, "usr/bin/agent", "usr/bin/opencode",
                          "usr/libexec/agx-agent/providers.py", "usr/libexec/agx-agent/swarm_checks.py",
                          "usr/libexec/agx-agent/browser_smoke.py",
-                         "usr/share/agx/agent/profiles/builder-reasoning.js", "usr/libexec/agx-bluetooth/run",
+                         "usr/libexec/agx-agent/acceptance_plan.py",
+                         "usr/libexec/agx-agent/compaction_memory.py",
+                         "usr/share/agx/agent/profiles/compaction-memory.js",
+                         "usr/share/agx/agent/profiles/builder-reasoning.js",
+                         "usr/share/agx/agent/profiles/coordination-reasoning.js", "usr/libexec/agx-bluetooth/run",
                          "usr/libexec/agx-sound/run", "etc/pulse/agx-system.pa",
                          *("lib/firmware/brcm/" + name for name in firmware)))
     generic_defaults = set()
@@ -294,7 +298,8 @@ def check(images, expected_board=None):
             f'{label} must enable loopback VNC')
     require((target / 'usr/bin/open').readlink() == Path('agx-gui'), 'Missing desktop open command')
     browser_binaries = () if zero else (
-        'usr/lib/gbm/dri_gbm.so', 'usr/libexec/agx-web', 'usr/libexec/wpe-webkit-2.0/WPEWebProcess',
+        'usr/lib/gbm/dri_gbm.so', 'usr/libexec/agx-web', 'usr/libexec/agx-web-smoke',
+        'usr/libexec/wpe-webkit-2.0/WPEWebProcess',
         'usr/bin/bwrap', 'usr/bin/xdg-dbus-proxy')
     python = (target / "usr/bin/python3").readlink()
     require(re.fullmatch(r"python3\.\d+", str(python)), "Missing versioned Python executable")

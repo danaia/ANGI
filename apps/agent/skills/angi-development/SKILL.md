@@ -51,11 +51,13 @@ shows live agents. Include paths, relevant diff/commit, commands, outcomes and
 the next action. After reporting to a peer, end your turn so queued mail can
 arrive. Avoid acknowledgments that cause endless reply loops.
 
-The orchestrator handles the user conversation and scope, delegates concrete
-work, collects test evidence, and reports completion. Builder implements and
-provides a reviewable diff. Tester independently checks relevant behavior,
-reports actionable failures, and verifies fixes. Tests may run concurrently
-with read-only investigation; don't race installation or source edits.
+The orchestrator handles the user conversation and scope, dispatches concrete
+work, then ends its turn. Builder implements and records a reviewable build.
+The tester or fixed acceptance plan supplies independent check results. The
+swarm runner collects that evidence, opens verified web previews, and saves
+the report. The orchestrator wakes for human feedback or a blocker that needs
+a decision. Tests may run concurrently with read-only investigation; don't
+race installation or source edits.
 
 ## Build and install
 

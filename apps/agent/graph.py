@@ -38,6 +38,10 @@ CREATE TABLE IF NOT EXISTS events(
 CREATE TABLE IF NOT EXISTS forgotten(kind TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY(kind, key));
 CREATE TABLE IF NOT EXISTS recalls(id INTEGER PRIMARY KEY, time REAL NOT NULL, mode TEXT NOT NULL, query TEXT NOT NULL, names TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS compaction_checkpoints(
+    session TEXT PRIMARY KEY, node INTEGER NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+    summary_id TEXT NOT NULL, learned TEXT NOT NULL, updated REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS compaction_node ON compaction_checkpoints(node);
 CREATE INDEX IF NOT EXISTS edges_dst ON edges(dst);
 CREATE INDEX IF NOT EXISTS events_node ON events(node);
 """

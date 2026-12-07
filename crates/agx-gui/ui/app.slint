@@ -49,6 +49,8 @@ import { Cursor } from "cursor.slint";
 import { NightLight, NightLightFilter } from "night-light.slint";
 import { VolumeHud, VolumeHudOverlay, VolumeHudWindow } from "volume-hud.slint";
 export { VolumeHud, VolumeHudWindow }
+import { SwarmQuestion, SwarmQuestionDialog } from "swarm-question.slint";
+export { SwarmQuestion }
 export { NightLight }
 import { CursorPreviewWindow } from "cursor-preview.slint";
 export { CursorPreviewWindow }
@@ -290,7 +292,7 @@ export component AppWindow inherits Window {
     private property <bool> key-overlay: KeyBindings.open || Calendar.open || DriveMount.open
         || Services.progress-open || Services.review-open || StorageView.empty-confirming
         || StorageView.selected-open || MemoryProcesses.open || Files.chooser-open
-        || root.session-open || root.confirm-text != "";
+        || root.session-open || root.confirm-text != "" || SwarmQuestion.id != "";
     out property <bool> native-overlay-open: root.key-overlay || root.menu-open || root.header-menu-open
         || (Web.popup-visible && Web.popup-kind != 0);
     callback native-overlay-changed();
@@ -356,6 +358,7 @@ export component AppWindow inherits Window {
             return reject;
         }
         key-pressed(e) => {
+            if SwarmQuestion.id != "" { return reject; }
             if KeyBindings.open { return accept; }
             if DriveMount.open || Services.progress-open || Services.review-open || StorageView.empty-confirming || StorageView.selected-open || MemoryProcesses.open || Files.chooser-open { return accept; }
             if Calendar.open { return reject; }
@@ -378,7 +381,7 @@ export component AppWindow inherits Window {
             reject
         }
         key-released(e) => {
-            if (!Calendar.open && !Services.progress-open && !Services.review-open && !StorageView.selected-open && !MemoryProcesses.open && !Files.chooser-open && !root.session-open && root.confirm-text == "" && root.browser-key(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, e.modifiers.meta, false)) { return accept; }
+            if (SwarmQuestion.id == "" && !Calendar.open && !Services.progress-open && !Services.review-open && !StorageView.selected-open && !MemoryProcesses.open && !Files.chooser-open && !root.session-open && root.confirm-text == "" && root.browser-key(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, e.modifiers.meta, false)) { return accept; }
             reject
         }
 
@@ -726,6 +729,11 @@ export component AppWindow inherits Window {
             record-key(t, c, a, s, m) => { KeyBindings.record-key(root.key-name(t), c, a, s, m); }
         }
 
+        if SwarmQuestion.id != "": SwarmQuestionDialog {
+            width: root.width; height: root.height;
+            pointer-moved(x, y) => { root.track-cursor(x, y); }
+        }
+
         VolumeHudOverlay { x: 0; y: 0; width: root.width; height: root.height; }
 
         // Night light warms everything above, including dialogs; the pointer stays crisp on top.
@@ -734,7 +742,7 @@ export component AppWindow inherits Window {
         if (root.draw-cursor || root.custom-resize-cursor) && root.cursor-seen: Cursor {
             x: root.cursor-x;
             y: root.cursor-y;
-            shape: root.menu-open || root.confirm-text != "" ? 0 : root.cursor;
+            shape: root.menu-open || root.confirm-text != "" || SwarmQuestion.id != "" ? 0 : root.cursor;
         }
     }
 }

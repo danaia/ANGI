@@ -145,11 +145,15 @@ def from_terminal(argument):
     return result
 
 
-def after_report(run):
-    if (run / "preview-shown.json").is_file():
-        return
-    from work_changes import CHANGES, read_record
+def after_report(run, *, verified_preview=None):
     try:
+        if verified_preview:
+            request(entry_point(verified_preview))
+            return
+        if (run / "preview-shown.json").is_file():
+            return
+        from work_changes import CHANGES, read_record
+
         snapshot = read_record(run / CHANGES)
         root = Path(snapshot["root"])
         pages = [Path(path) for path, change in snapshot["files"].items()

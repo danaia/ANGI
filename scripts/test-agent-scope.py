@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """OS and project scope: folder validation, agent prompts, launch directories and resume."""
+import fcntl
 import io
 import json
 import os
@@ -131,6 +132,19 @@ class PromptTests(unittest.TestCase):
             self.assertIn("Scope: the ANGI operating system", os_run[f"angi-{role}"]["prompt"])
             self.assertIn("Scope: the user's project at /home/dana/shop", project_run[f"angi-{role}"]["prompt"])
             self.assertNotIn("operating system.\nWork only", project_run[f"angi-{role}"]["prompt"])
+    def test_overlay_questions_are_enabled_only_when_the_desktop_is_listening(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {"XDG_STATE_HOME": temporary}), self.profiles(temporary):
+            state = Path(temporary) / "angi-swarm"
+            state.mkdir()
+            with (state / ".desktop-questions.lock").open("ab") as lock:
+                fcntl.flock(lock, fcntl.LOCK_SH)
+                desktop = json.loads(session.role_config())
+            terminal = json.loads(session.role_config())
+        self.assertTrue(any(path.endswith("/swarm-question.js") for path in desktop["plugin"]))
+        self.assertFalse(any(path.endswith("/swarm-question.js") for path in terminal["plugin"]))
+        for role in models.ROLES:
+            self.assertEqual(desktop["agent"][f"angi-{role}"]["permission"]["question"], "deny")
+            self.assertNotIn("question", terminal["agent"][f"angi-{role}"]["permission"])
 
     def test_checked_in_profiles_do_not_assume_either_scope(self):
         for role in models.ROLES:

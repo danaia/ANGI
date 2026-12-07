@@ -8,7 +8,7 @@ import subprocess
 from messaging import inbox, send
 import chat
 import solo
-from session import attach, launch, resume, status, dispatch
+from session import attach, launch, resume, status, dispatch, iterate
 from ui import welcome
 from models import activate, active, catalog, save, selections
 from scope import describe, validate_project
@@ -37,6 +37,11 @@ def main():
     os.environ.pop("LD_LIBRARY_PATH", None)
     os.environ.pop("PYTHONHOME", None)
     args = sys.argv[1:]
+    if args[:1] == ["--harness"] and len(args) >= 3:
+        from harnesses import selected
+        os.environ["AGX_AGENT_HARNESS"] = args[1]
+        selected()
+        args = args[2:]
     if args == ["provider-bridge"]:
         from providers import bridge
         bridge()
@@ -71,6 +76,15 @@ def main():
         from history import request
         state = Path(os.environ["XDG_STATE_HOME"]) / "angi-swarm"
         print(json.dumps(request(state, args[1:])))
+        return
+    if args[:1] == ["questions"]:
+        from swarm_questions import request, serve
+        state = Path(os.environ["XDG_STATE_HOME"]) / "angi-swarm"
+        if args[1:] == ["listen"]:
+            serve(state, sys.stdin)
+        else:
+            answer = json.loads(sys.stdin.read(16384)) if args[1:2] == ["answer"] else None
+            print(json.dumps(request(state, args[1:], answer)))
         return
     if args[:1] == ["memory"]:
         # ANGI's knowledge graph, for the desktop's Memory view and for agents saving a note.
@@ -116,8 +130,14 @@ def main():
     if args and args[0] == "tell" and len(args) >= 3:
         send(args[1], " ".join(args[2:]))
         return
+    if args[:1] == ["iterate"] and len(args) >= 2:
+        iterate(Path(os.environ["XDG_STATE_HOME"]) / "angi-swarm", " ".join(args[1:]))
+        return
     if args == ["inbox"]:
         inbox()
+        return
+    if args[:2] == ["inbox", "--message"] and len(args) == 3:
+        inbox(int(args[2]))
         return
     if args[:1] == ["check"]:
         from swarm_checks import check
@@ -145,7 +165,7 @@ def main():
         return
     request = angi_request(args)
     if request is False:
-        print("Usage: agent angi [--prompt BRIEF [[--project DIR] [--single] | --chat]] | agent preview HTML_OR_LOCAL_ADDRESS | agent attach | agent status | agent tell ROLE MESSAGE | agent inbox | agent check KIND [--preview PATH] -- COMMAND | agent verify SUMMARY | agent report SUMMARY [PATH ...] | agent memory [COMMAND]")
+        print("Usage: agent angi [--prompt BRIEF [[--project DIR] [--single] | --chat]] | agent preview HTML_OR_LOCAL_ADDRESS | agent attach | agent status | agent iterate FEEDBACK | agent tell ROLE MESSAGE | agent inbox | agent check KIND [--preview PATH] -- COMMAND | agent verify SUMMARY | agent report SUMMARY [PATH ...] | agent memory [COMMAND]")
         return
     brief, project, talk, single = request
     if os.getuid() == 0:

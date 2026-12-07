@@ -7,6 +7,7 @@ import re
 import sqlite3
 from urllib.parse import quote
 
+from chat_alternate import IDENTIFIER as ALTERNATE_CHAT_ID
 from models import atomic_write
 from scope import validate_project
 import work_history
@@ -117,18 +118,27 @@ def entries(state):
     rows = [{key: row[key] for key in ("id", "mode", "updated", "title")} for row in builds if row]
     with database() as db:
         rows.extend(chat_rows(db, state))
+    for path in (state / "alternate-chats").glob("alt-*.json"):
+        if ALTERNATE_CHAT_ID.fullmatch(path.stem):
+            record = read_json(path)
+            if record.get("id") == path.stem and all(key in record for key in ("mode", "updated", "title")):
+                rows.append({key: record[key] for key in ("id", "mode", "updated", "title")})
     visible = []
     for row in rows:
         identifier = row["id"]
-        if (CHAT_ID.fullmatch(identifier) or RUN_ID.fullmatch(identifier)) and not (
+        if valid_entry(identifier) and not (
                 state / "history-removed" / f"{identifier}.json").exists():
             title = read_json(state / "history-titles" / f"{identifier}.json").get("title")
             visible.append({**row, "title": title if isinstance(title, str) and title else row["title"]})
     return sorted(visible, key=lambda row: (row["updated"], row["id"]), reverse=True)
 
 
+def valid_entry(entry_id):
+    return CHAT_ID.fullmatch(entry_id) or RUN_ID.fullmatch(entry_id) or ALTERNATE_CHAT_ID.fullmatch(entry_id)
+
+
 def edit(state, action, entry_id, title=""):
-    if not (CHAT_ID.fullmatch(entry_id) or RUN_ID.fullmatch(entry_id)):
+    if not valid_entry(entry_id):
         raise ValueError("This history entry is no longer available.")
     rows = entries(state)
     entry = next((row for row in rows if row["id"] == entry_id), None)
@@ -182,10 +192,14 @@ def transcript(db, session_id):
 
 
 def open_entry(state, entry_id):
-    if (CHAT_ID.fullmatch(entry_id) or RUN_ID.fullmatch(entry_id)) and (
+    if valid_entry(entry_id) and (
             state / "history-removed" / f"{entry_id}.json").exists():
         raise ValueError("This history entry is no longer available.")
-    if CHAT_ID.fullmatch(entry_id):
+    if ALTERNATE_CHAT_ID.fullmatch(entry_id):
+        record = read_json(state / "alternate-chats" / f"{entry_id}.json")
+        if record.get("id") == entry_id:
+            return record
+    elif CHAT_ID.fullmatch(entry_id):
         with database() as db:
             if chat_session(db, state, entry_id):
                 folder = saved_folder(state, entry_id)

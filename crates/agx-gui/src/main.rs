@@ -33,6 +33,7 @@ mod scroll_probe; // TEMPORARY
 mod agent_project;
 mod agent_providers;
 mod agent_swarm;
+mod swarm_question;
 mod agent_voice;
 mod app;
 mod build_notice;

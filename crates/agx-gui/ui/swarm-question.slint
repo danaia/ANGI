@@ -1,0 +1,74 @@
+import { AgentText } from "agent-controls.slint";
+import { Button, ButtonVariant, ControlSize, Dialog, Heading2, Hint, TextField } from "pebble/pebble.slint";
+import { Theme } from "pebble/tokens.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export global SwarmQuestion {
+    in-out property <string> id;
+    in-out property <string> context;
+    in-out property <string> question;
+    in-out property <[string]> options;
+    in-out property <bool> working;
+    in-out property <string> error;
+    callback answer(string);
+    callback skip();
+}
+
+export component SwarmQuestionDialog inherits FocusScope {
+    callback pointer-moved(length, length);
+    property <string> selected;
+    property <string> question-id: SwarmQuestion.id;
+    init => { reply.focus(); }
+    changed question-id => {
+        root.selected = "";
+        reply.text = "";
+        reply.focus();
+    }
+    Dialog {
+        width: parent.width; height: parent.height;
+        card-width: 560px; card-height: 460px;
+        scrim-pointer(x, y) => { root.pointer-moved(x, y); }
+        VerticalLayout {
+            padding: Theme.space-6; spacing: Theme.space-3;
+            Heading2 { text: "Agent question"; }
+            Hint { text: SwarmQuestion.context; wrap: word-wrap; }
+            ScrollView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
+                content-height: prompt.height;
+                prompt := AgentText { text: SwarmQuestion.question; width: parent.width; font-size: Theme.text-body; wrap: word-wrap; }
+            }
+            for option in SwarmQuestion.options: Button {
+                text: option; size: ControlSize.sm;
+                enabled: !SwarmQuestion.working;
+                variant: root.selected == option ? ButtonVariant.primary : ButtonVariant.secondary;
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                clicked => { root.selected = option; reply.text = option; }
+            }
+            reply := TextField {
+                placeholder-text: "Type an answer"; enabled: !SwarmQuestion.working;
+                edited => { root.selected = ""; }
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                accepted => { if self.text != "" && !SwarmQuestion.working { SwarmQuestion.answer(self.text); } }
+            }
+            if SwarmQuestion.error != "": Hint {
+                text: SwarmQuestion.error; wrap: word-wrap; color: Theme.danger-ink;
+            }
+            HorizontalLayout {
+                alignment: end; spacing: Theme.space-2;
+                Button {
+                    text: "Skip"; size: ControlSize.sm; variant: ButtonVariant.ghost;
+                    enabled: !SwarmQuestion.working;
+                    pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                    clicked => { SwarmQuestion.skip(); }
+                }
+                Button {
+                    text: "Send answer"; size: ControlSize.sm; variant: ButtonVariant.primary;
+                    enabled: reply.text != "" && !SwarmQuestion.working;
+                    pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                    clicked => { SwarmQuestion.answer(reply.text); }
+                }
+            }
+        }
+    }
+}

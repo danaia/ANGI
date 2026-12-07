@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Exercise durable messaging and isolation without invoking a model."""
 import concurrent.futures
+from contextlib import redirect_stdout
+import io
+import json
 import os
 from pathlib import Path
 import sys
@@ -9,11 +12,23 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/agent"))
-from messaging import current_run, database, enqueue
-from session import attach, deliver_pending, live_runs
+from messaging import current_run, database, enqueue, inbox
+from session import attach, deliver_pending, iterate, live_runs
 
 
 class MailTests(unittest.TestCase):
+    def test_inbox_excludes_assignments_the_dispatcher_has_not_delivered(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run = Path(temporary)
+            enqueue(run, "orchestrator", "builder", "Pending assignment")
+            identifier = enqueue(run, "orchestrator", "builder", "Delivered assignment")
+            with database(run) as connection:
+                connection.execute("UPDATE mail SET delivered=1 WHERE id=?", (identifier,))
+            with patch("messaging.current_run", return_value=run), patch.dict(os.environ, {"AGX_SWARM_ROLE": "builder"}):
+                with redirect_stdout(io.StringIO()) as output:
+                    inbox()
+            self.assertEqual([item["text"] for item in json.loads(output.getvalue())], ["Delivered assignment"])
+
     def test_delivers_only_one_message_to_a_ready_registered_peer(self):
         with tempfile.TemporaryDirectory() as temporary:
             run = Path(temporary)
@@ -37,6 +52,51 @@ class MailTests(unittest.TestCase):
                 deliver_pending(run, {"session": "angi-test", "panes": {"builder": "w1:p2"}})
                 self.assertEqual(api.call_args.args[-1], "[builder-low] [ANGI message 1 from orchestrator] Diagnose the failed check")
 
+    def test_waiting_question_holds_mail_even_if_herdr_reports_idle(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run = Path(temporary)
+            enqueue(run, "orchestrator", "builder", "Follow-up assignment")
+            live = {"agents": [{"pane_id": "w1:p2", "agent_status": "idle"}]}
+            manifest = {"session": "angi-test", "panes": {"builder": "w1:p2"}}
+            with patch("session.herdr", return_value=live) as api:
+                with patch("swarm_questions.live_requests", return_value=[(run, {"role": "builder"})]):
+                    deliver_pending(run, manifest)
+                api.assert_called_once_with("angi-test", "agent", "list")
+                deliver_pending(run, manifest)
+                self.assertEqual(api.call_args.args[1:4], ("agent", "prompt", "w1:p2"))
+
+    def test_fixed_acceptance_starts_deferred_tester_for_a_runner_blocker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run = Path(temporary)
+            enqueue(run, "runner", "tester", "The configured browser is unavailable.")
+            manifest = {"session": "angi-test", "panes": {"tester": "w1:p3"}, "acceptance": {"test": ["pytest"]}}
+            with patch("session.herdr", return_value={"agents": []}), patch("session.start_role") as start:
+                deliver_pending(run, manifest)
+            start.assert_called_once_with("angi-test", "tester", "w1:p3",
+                                          "Read your assignment with agent inbox --message 1. Then act on it.")
+            with database(run) as connection:
+                self.assertEqual(connection.execute("SELECT delivered FROM mail").fetchone()[0], 1)
+
+    def test_deferred_tester_starts_with_the_builder_handoff(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run = Path(temporary)
+            manifest = {"session": "angi-test", "panes": {"tester": "w1:p3"}, "defer_tester": True}
+            with patch("session.herdr", return_value={"agents": []}), patch("session.start_role") as start:
+                deliver_pending(run, manifest)
+                start.assert_not_called()
+                handoff = "Run both commands:\nagent check test -- ./test.sh\nagent check build -- ./build.sh"
+                identifier = enqueue(run, "builder", "tester", handoff)
+                with patch("messaging.current_run", return_value=run), patch.dict(os.environ, {"AGX_SWARM_ROLE": "tester"}):
+                    with redirect_stdout(io.StringIO()) as output:
+                        inbox(identifier)
+                    self.assertEqual(json.loads(output.getvalue())[0]["text"], handoff)
+                with patch("messaging.current_run", return_value=run), patch.dict(os.environ, {"AGX_SWARM_ROLE": "builder"}):
+                    with self.assertRaisesRegex(ValueError, "No assignment"):
+                        inbox(identifier)
+                deliver_pending(run, manifest)
+            start.assert_called_once_with("angi-test", "tester", "w1:p3",
+                                          "Read your assignment with agent inbox --message 1. Then act on it.")
+
     def test_submission_failure_preserves_the_message(self):
         with tempfile.TemporaryDirectory() as temporary:
             run = Path(temporary)
@@ -47,6 +107,25 @@ class MailTests(unittest.TestCase):
                     deliver_pending(run, {"session": "angi-test", "panes": {"builder": "w1:p2"}})
             with database(run) as connection:
                 self.assertEqual(connection.execute("SELECT delivered FROM mail").fetchone()[0], 0)
+
+    def test_review_feedback_wakes_only_the_same_orchestrator(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary)
+            run = state / "angi-review"
+            run.mkdir()
+            (state / "current").write_text(run.name)
+            manifest = {"session": run.name, "panes": {"orchestrator": "w1:p1", "builder": "w1:p2"}}
+            (run / "run.json").write_text(json.dumps(manifest))
+            live = {"agents": [{"pane_id": pane, "state": "idle"} for pane in manifest["panes"].values()]}
+            with patch.dict(os.environ, {"AGX_SWARM_RUN": ""}), redirect_stdout(io.StringIO()):
+                with patch("session.herdr", side_effect=[live, live, {}]) as api:
+                    iterate(state, "Improve the mobile layout.")
+                    deliver_pending(run, manifest)
+            api.assert_called_with(run.name, "agent", "prompt", "w1:p1",
+                                   "[ANGI message 1 from user] Improve the mobile layout.")
+            with database(run) as connection:
+                self.assertEqual(connection.execute("SELECT sender,recipient,delivered FROM mail").fetchall(),
+                                 [("user", "orchestrator", 1)])
 
     def test_concurrent_peer_messages_survive_reopen(self):
         with tempfile.TemporaryDirectory() as temporary:

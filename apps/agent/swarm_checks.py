@@ -4,10 +4,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
+import signal
 import subprocess
 from threading import Event
 import time
 
+from check_failures import observe
 from messaging import current_run, enqueue
 from models import atomic_write
 from scope import OS_SOURCE, validate_project
@@ -15,6 +18,7 @@ from work_changes import GENERATED as WORK_GENERATED, candidates
 
 GENERATED = WORK_GENERATED | {"dist", "build", "coverage", ".nuxt", ".next", ".output"}
 WAIT = .25
+PROJECT_CHECK_TIMEOUT = 300
 
 
 def load(path):
@@ -84,6 +88,10 @@ def preview_spec(root, options, start):
     return spec
 
 
+def preview_contract(spec):
+    return {"page": spec["page"], "expect": sorted(set(spec["expect"])), "script": spec.get("script")}
+
+
 def check(args):
     split = args.index("--") if "--" in args else len(args)
     options, command = args[:split], args[split + 1:]
@@ -107,33 +115,121 @@ def check(args):
     project_mode = load(run / "run.json").get("project") is not None
     if check.preview and not project_mode:
         raise ValueError("Browser previews belong to project swarms.")
-    start = time.time_ns()
-    before = revision(root)
-    log = run / f"{start}-{role}-{check.kind}.log"
-    with log.open("wb") as output:
-        result = subprocess.run(command, cwd=root, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
-    finished = time.time_ns()
-    record = {"id": str(start), "command": command, "exit": result.returncode, "log": log.name,
-              "revision": revision(root), "finished_ns": finished, "wall_ms": (finished - start) // 1_000_000}
-    record["unchanged"] = record["revision"] == before
+    plan = load(run / "run.json").get("acceptance")
+    if plan and role == "builder" and check.kind == "build":
+        if command != plan["build"] or check.preview or check.expect or check.smoke:
+            raise ValueError("Use the acceptance plan's build command without preview overrides.")
+        check.preview, check.expect = plan["preview"], plan["expect"]
+    record = run_check(run, root, role, check.kind, command,
+                       timeout=PROJECT_CHECK_TIMEOUT if project_mode else None)
+    start, code = int(record["id"]), record["exit"]
     if role == "builder" and check.kind == "build" and project_mode:
         previous = load(run / "builder-build.json")
-        record["requires_browser"] = bool(check.preview or previous.get("requires_browser") or previous.get("browser"))
-        if result.returncode == 0:
+        contract_path = run / "browser-contract.json"
+        contract = load(contract_path)
+        record["requires_browser"] = bool(check.preview or contract or previous.get("requires_browser") or previous.get("browser"))
+        if code == 0:
             try:
-                if spec := preview_spec(root, check, start):
+                spec = preview_spec(root, check, start) if not plan or check.preview else None
+                if spec:
+                    declared = preview_contract(spec)
+                    if contract and contract != declared:
+                        raise ValueError("Keep this swarm's recorded browser page, expected text, and smoke script.")
+                    if not contract:
+                        atomic_write(contract_path, declared)
                     record.update(browser=spec, requires_browser=True)
                 elif record["requires_browser"]:
                     raise ValueError("This project declared a browser preview. Pass --preview again for the new build.")
             except (OSError, ValueError) as error:
                 atomic_write(run / "builder-build.json", {**record, "requires_browser": True, "preview_error": str(error)})
-                raise ValueError(f"Build succeeded but Chromium could not start: {error}") from error
+                if observe(run, "browser setup", start, failure=str(error), detail=str(error)):
+                    raise ValueError(f"{error} The repeated failure was sent to the orchestrator. End this turn.") from error
+                raise ValueError(f"Build succeeded but browser verification could not start: {error}") from error
+            observe(run, "browser setup", start)
     atomic_write(run / f"{role}-{check.kind}.json", record)
-    with log.open("rb") as output:
-        output.seek(max(0, log.stat().st_size - 2000))
-        print(output.read().decode(errors="replace").strip())
+    print(log_tail(run / record["log"]))
     print(json.dumps({key: record[key] for key in ("exit", "log", "revision", "wall_ms")}))
-    return result.returncode if result.returncode >= 0 else 128 - result.returncode
+    if observe_native(run, f"{role} {check.kind}", record):
+        print("The repeated failure was sent to the orchestrator. End this turn and wait for a decision.")
+    return code if code >= 0 else 128 - code
+
+
+def log_tail(log, limit=2000):
+    with log.open("rb") as output:
+        output.seek(max(0, log.stat().st_size - limit))
+        return output.read().decode(errors="replace").strip()
+
+
+def observe_native(run, phase, record, notify=None):
+    attempt = int(record["id"])
+    if record["exit"] == 0:
+        return observe(run, phase, attempt)
+    detail = " ".join(log_tail(run / record["log"], 700).split())
+    return observe(run, phase, attempt,
+                   failure=[record["command"], record["exit"], detail], notify=notify,
+                   detail=f"{shlex.join(record['command'])} exited {record['exit']} on revision "
+                          f"{record['revision'][:12]}. See {record['log']}. {detail}")
+
+
+def run_check(run, root, role, kind, command, timeout=None):
+    start = time.time_ns()
+    before = revision(root)
+    log = run / f"{start}-{role}-{kind}.log"
+    error = ""
+    with log.open("wb") as output:
+        try:
+            with subprocess.Popen(command, cwd=root, stdin=subprocess.DEVNULL, stdout=output,
+                                  stderr=subprocess.STDOUT, start_new_session=timeout is not None) as child:
+                try:
+                    code = child.wait(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    raise
+        except (OSError, subprocess.TimeoutExpired) as failure:
+            if timeout is None:
+                raise
+            error = f"Could not complete the {kind} command: {failure}"
+            output.write((error + "\n").encode())
+            code = 124 if isinstance(failure, subprocess.TimeoutExpired) else 127
+    finished = time.time_ns()
+    current = revision(root)
+    return {"id": str(start), "command": command, "exit": code, "log": log.name, "revision": current,
+            "unchanged": current == before, "finished_ns": finished, "error": error,
+            "wall_ms": (finished - start) // 1_000_000}
+
+
+def planned_evidence(run, root, build, plan):
+    current = build["revision"]
+    if revision(root) != current:
+        return None
+    evidence = []
+    for kind in ("test", "build"):
+        path = run / f"runner-{kind}.json"
+        record = load(path)
+        if record.get("build_id") == build["id"] and record.get("stale"):
+            return None
+        if (record.get("revision") == current and record.get("unchanged") and record.get("command") == plan[kind]
+                and (record.get("exit") == 0 or record.get("build_id") == build["id"])):
+            if record.get("exit") != 0:
+                return None
+        else:
+            record = run_check(run, root, "runner", kind, plan[kind], timeout=PROJECT_CHECK_TIMEOUT)
+            if record["revision"] != current or not record["unchanged"]:
+                atomic_write(path, {**record, "build_id": build["id"], "stale": True})
+                if load(run / "builder-build.json").get("id") == build["id"]:
+                    enqueue(run, "runner", "builder",
+                            f"Project files changed during the fixed {kind} check. "
+                            f"See {record['log']} and record a fresh build for the current source.")
+                return None
+            atomic_write(path, {**record, "build_id": build["id"]})
+            observe_native(run, f"fixed {kind}", record, notify="tester" if record["error"] else "builder")
+            if record["exit"] != 0:
+                return None
+        evidence.append(record)
+    return evidence
 
 
 def verify(summary):
@@ -157,8 +253,24 @@ def browser_result(run, root, build):
     page = checked_path(root, data["page"])
     if bundle_identity(page) != data["bundle"]:
         return {"status": "stale", "detail": "The preview changed after the recorded build."}
-    log = run / f"{build['id']}-chromium.log"
-    result = run_smoke(page, data["expect"], data.get("script"), log)
+    log = run / f"{build['id']}-browser.log"
+    reviewer = os.environ.get("AGX_SWARM_BROWSER_REVIEWER")
+    if reviewer:
+        try:
+            response = subprocess.run(
+                [reviewer], input=json.dumps({"build_id": build["id"], "run": str(run), **data}),
+                capture_output=True, text=True, timeout=95, check=True,
+            )
+            result = json.loads(response.stdout)
+            if result.get("status") not in ("passed", "failed", "unavailable", "stale"):
+                raise ValueError("Invalid browser verdict.")
+            if result.get("status") == "passed" and {tuple(item["viewport"]) for item in result.get("viewports", [])
+                    if item.get("passed") is True} != {(1536, 1024), (390, 844)}:
+                raise ValueError("The reviewer did not verify both viewports.")
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError) as error:
+            return {"status": "unavailable", "detail": f"Browser reviewer could not return a verdict ({type(error).__name__})."}
+    else:
+        result = run_smoke(page, data["expect"], data.get("script"), log)
     if bundle_identity(page) != data["bundle"]:
         return {"status": "stale", "detail": "The preview changed during the browser check."}
     if log.is_file():
@@ -167,45 +279,81 @@ def browser_result(run, root, build):
 
 
 def tick(run, root):
+    from browser_smoke import use_angi_web
+
     build = load(run / "builder-build.json")
     if build.get("exit") != 0 or (build.get("requires_browser") and not build.get("browser")):
         return
+    plan = load(run / "run.json").get("acceptance")
+    if plan and build.get("command") != plan["build"]:
+        return
     result = load(run / "browser-result.json")
-    if build.get("browser") and result.get("id") != build["id"]:
+    spec = build.get("browser")
+    reviewer = os.environ.get("AGX_SWARM_BROWSER_REVIEWER")
+    backend = ["reviewer", reviewer] if reviewer else (
+        ["webkit"] if use_angi_web() else ["chromium", os.environ.get("AGX_SWARM_CHROMIUM")])
+    retry = result.get("status") == "unavailable" and result.get("backend") != backend
+    if spec and (result.get("id") != build["id"] or retry):
         started = time.time_ns()
-        result = {"id": build["id"], "started_ns": started, **browser_result(run, root, build),
-                  "finished_ns": time.time_ns()}
+        identity = hashlib.sha256(json.dumps([spec, backend], sort_keys=True).encode()).hexdigest()
+        cached = result.get("identity") == identity and result.get("status") == "passed"
+        if cached:
+            result = {**result, "reused_from": result.get("reused_from", result["id"]), "id": build["id"]}
+        else:
+            result = {"id": build["id"], "identity": identity, "backend": backend, "started_ns": started,
+                      **browser_result(run, root, build), "finished_ns": time.time_ns()}
+        if load(run / "builder-build.json").get("id") != build["id"]:
+            return
         atomic_write(run / "browser-result.json", result)
         detail = result.get("detail") or "; ".join(
             f"{item['viewport'][0]}×{item['viewport'][1]}: {item['detail']}"
-            for item in result.get("viewports", []) if item["detail"])
-        if result["status"] != "passed":
-            enqueue(run, "runner", "builder", f"Chromium verification {result['status']}. Browser observations: {detail}")
-    request = load(run / "verify.json")
-    if not request or request["revision"] != build["revision"]:
+            for item in result.get("viewports", []) if item.get("detail"))
+        if result["status"] == "failed":
+            observe(run, "browser verification", started, failure=[preview_contract(spec), backend, detail],
+                    detail=f"{result.get('engine', 'Chromium')} verification failed. Browser observations: {detail}",
+                    notify="builder")
+        elif result["status"] == "passed":
+            observe(run, "browser verification", started)
+        else:
+            observe(run, "browser verification", started)
+            recipient = "tester" if plan and result["status"] == "unavailable" else "builder"
+            enqueue(run, "runner", recipient, f"{result.get('engine', 'Chromium')} verification {result['status']}. Browser observations: {detail}")
+    if spec and (result.get("id") != build["id"] or result.get("status") != "passed"):
         return
-    if load(run / "report.json").get("verification", {}).get("revision") == request["revision"]:
+    if load(run / "report.json").get("verification", {}).get("revision") == build["revision"]:
         return
-    if build.get("browser") and (result.get("id") != build["id"] or result.get("status") != "passed"):
-        return
-    evidence = [load(run / f"tester-{kind}.json") for kind in ("test", "build")]
-    if [item.get("log") for item in evidence] != request["logs"]:
-        return
+    if plan:
+        evidence = planned_evidence(run, root, build, plan)
+        if evidence is None:
+            return
+        request = {"revision": build["revision"], "summary": "The project's fixed acceptance plan passed.",
+                   "logs": [item["log"] for item in evidence]}
+    else:
+        request = load(run / "verify.json")
+        if not request or request["revision"] != build["revision"]:
+            return
+        evidence = [load(run / f"tester-{kind}.json") for kind in ("test", "build")]
+        if [item.get("log") for item in evidence] != request["logs"]:
+            return
     if build["revision"] != revision(root):
         return
-    if build.get("browser"):
-        page = checked_path(root, build["browser"]["page"])
-        if bundle_identity(page) != build["browser"]["bundle"]:
+    page = None
+    if spec:
+        page = checked_path(root, spec["page"])
+        if bundle_identity(page) != spec["bundle"]:
             detail = "The preview changed during the independent build. Run the builder check again against this output."
             atomic_write(run / "browser-result.json", {"id": build["id"], "status": "stale", "detail": detail})
             enqueue(run, "runner", "builder", detail)
             return
+    if load(run / "builder-build.json").get("id") != build["id"]:
+        return
     from work_history import write_report
-    browser = "Chromium passed at 1536×1024 and 390×844." if build.get("browser") else "No browser preview was declared."
-    summary = f"{request['summary']}\n\nVerified build and tests: {', '.join(request['logs'])}. {browser}"
+    browser = (f"{result.get('engine', 'Chromium')} passed at 1536×1024 and 390×844."
+               if spec else "No browser preview was declared.")
+    summary = f"Ready for human review. {request['summary']}\n\nVerified build and tests: {', '.join(request['logs'])}. {browser}"
     write_report(run, summary, [str(root)], verification={
         "revision": request["revision"], "logs": request["logs"],
-        "browser": result if build.get("browser") else None, "saved_ns": time.time_ns(),
+        "browser": result if spec else None, "preview": str(page) if page else None, "saved_ns": time.time_ns(),
     })
 
 

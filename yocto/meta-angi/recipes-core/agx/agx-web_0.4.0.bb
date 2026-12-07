@@ -19,13 +19,16 @@ do_compile() {
         host.c tabs.c platform.c protocol.c dialogs.c downloads.c storage.c gpu.c \
         $web_flags \
         ${LDFLAGS} -o agx-web
+    ${CC} ${CFLAGS} -std=gnu11 -Wall -Wextra smoke.c \
+        $(pkg-config --cflags --libs wpe-webkit-2.0) ${LDFLAGS} -o agx-web-smoke
 }
 
 do_install() {
     install -Dm0755 agx-web "${D}${libexecdir}/agx-web"
+    install -Dm0755 agx-web-smoke "${D}${libexecdir}/agx-web-smoke"
     install -Dm0644 start.html "${D}${datadir}/agx/web/start.html"
     install -Dm0644 "${UNPACKDIR}/bwrap-userns-restrict" "${D}${datadir}/agx/web/bwrap-userns-restrict"
     install -Dm0644 "${UNPACKDIR}/agx-web-sandbox.service" "${D}${systemd_system_unitdir}/agx-web-sandbox.service"
 }
 
-FILES:${PN} += "${libexecdir}/agx-web ${datadir}/agx/web"
+FILES:${PN} += "${libexecdir}/agx-web ${libexecdir}/agx-web-smoke ${datadir}/agx/web"

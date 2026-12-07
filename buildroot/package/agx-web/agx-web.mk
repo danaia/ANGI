@@ -15,10 +15,13 @@ define AGX_WEB_BUILD_CMDS
 		$(@D)/host.c $(@D)/tabs.c $(@D)/platform.c $(@D)/protocol.c $(@D)/dialogs.c $(@D)/downloads.c $(@D)/storage.c $(@D)/gpu.c \
 		`$(PKG_CONFIG_HOST_BINARY) --cflags --libs wpe-webkit-2.0 libdrm` \
 		$(TARGET_LDFLAGS) -o $(@D)/agx-web
+	$(TARGET_CC) $(TARGET_CFLAGS) -std=gnu11 -Wall -Wextra $(@D)/smoke.c \
+		`$(PKG_CONFIG_HOST_BINARY) --cflags --libs wpe-webkit-2.0` $(TARGET_LDFLAGS) -o $(@D)/agx-web-smoke
 endef
 
 define AGX_WEB_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/agx-web $(TARGET_DIR)/usr/libexec/agx-web
+	$(INSTALL) -D -m 0755 $(@D)/agx-web-smoke $(TARGET_DIR)/usr/libexec/agx-web-smoke
 	$(INSTALL) -D -m 0644 $(@D)/start.html $(TARGET_DIR)/usr/share/agx/web/start.html
 endef
 

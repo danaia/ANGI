@@ -70,6 +70,7 @@ export component Select inherits Rectangle {
     in-out property <int> current-index: 0;
     out property <string> current-value: root.model[root.current-index];
     in property <bool> enabled: true;
+    in property <bool> open-above: false;
     out property <bool> has-focus: keys.has-focus;
     callback selected(string);
     callback pointer-moved(length, length);
@@ -119,7 +120,7 @@ export component Select inherits Rectangle {
     }
     FocusRing { width: parent.width + 8px; height: parent.height + 8px; shown: keys.has-focus && !root.pointer-focus; radius: root.border-radius; }
     popup := PopupWindow {
-        x: 0; y: root.height + 6px;
+        x: 0; y: root.open-above ? -self.height - Theme.space-2 : root.height + Theme.space-2;
         width: root.width;
         height: root.visible-rows * root.row-height + 2 * Theme.space-2;
         Rectangle {

@@ -54,6 +54,8 @@ def verify(image):
         "/usr/sbin/agx-securityd",
         "/usr/sbin/agx-bluetoothd",
         "/usr/libexec/agx-web",
+        "/usr/libexec/agx-web-smoke",
+        "/usr/libexec/agx-agent/whisper-cli",
         "/usr/lib/libEGL_nvidia.so.0",
         "/usr/lib/libcuda.so.1",
         "/usr/lib/gbm/nvidia-drm_gbm.so",
@@ -72,7 +74,11 @@ def verify(image):
         "/usr/share/agx/wayland/weston.ini",
         "/usr/libexec/agx-agent/swarm_checks.py",
         "/usr/libexec/agx-agent/browser_smoke.py",
+        "/usr/libexec/agx-agent/acceptance_plan.py",
+        "/usr/libexec/agx-agent/compaction_memory.py",
+        "/usr/share/agx/agent/profiles/compaction-memory.js",
         "/usr/share/agx/agent/profiles/builder-reasoning.js",
+        "/usr/share/agx/agent/profiles/coordination-reasoning.js",
     )
     for path in required:
         if not read_file(image, path):

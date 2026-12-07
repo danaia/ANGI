@@ -29,6 +29,14 @@ pub(crate) enum Part {
 
 const ROLES: [&str; 3] = ["angi-orchestrator", "angi-builder", "angi-tester"];
 
+pub(crate) fn harness(index: i32) -> &'static str {
+    match index {
+        1 => "pi",
+        2 => "hermes",
+        _ => "opencode",
+    }
+}
+
 fn program<'a>(args: &[&'a str]) -> &'a str {
     args.first().and_then(|program| program.rsplit('/').next()).unwrap_or("")
 }

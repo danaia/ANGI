@@ -230,7 +230,17 @@ impl App {
         let Some(s) = self.terminal.sessions.get(self.terminal.active) else {
             return true;
         };
-        let mode = *s.term.lock().mode();
+        let mut term = if kind == 2 {
+            // Motion is coalesced by the desktop. Leave the pointer free to
+            // move if the PTY is parsing a burst of output.
+            let Some(term) = s.term.try_lock_unfair() else {
+                return true;
+            };
+            term
+        } else {
+            s.term.lock()
+        };
+        let mode = *term.mode();
         if mode.intersects(TermMode::MOUSE_MODE)
             && !mods.shift
             && !(self.terminal.captured && self.terminal.mouse_button.is_none())
@@ -256,8 +266,9 @@ impl App {
                 + if kind == 2 { 32 } else { 0 }
                 + if mods.ctrl { 16 } else { 0 }
                 + if mods.alt { 8 } else { 0 };
+            drop(term);
             self.terminal
-                .mouse_report(code, col, row as usize, released);
+                .mouse_report(mode, code, col, row as usize, released);
             if released {
                 self.terminal.mouse_button = None;
                 self.terminal.captured = false;
@@ -265,11 +276,11 @@ impl App {
             return true;
         }
         if kind == 0 && button != 0 {
+            drop(term);
             self.terminal_action(ui, 4, 0);
             return true;
         }
-        if kind == 0 || (kind == 2 && self.terminal.captured) {
-            let mut term = s.term.lock();
+        if kind == 0 || (self.terminal.captured && matches!(kind, 1 | 2)) {
             let point = Point::new(Line(row - term.grid().display_offset() as i32), Column(col));
             let side = if (x - area.x) % (font * 0.6) < font * 0.3 {
                 Side::Left
@@ -291,11 +302,11 @@ impl App {
             }
             drop(term);
             self.terminal.captured = true;
+            self.terminal.dirty();
         }
         if kind == 1 || kind == 3 {
             self.terminal.captured = false;
         }
-        self.terminal.dirty();
         true
     }
     pub(crate) fn terminal_scroll(&mut self, ui: &AppWindow, delta: f32, mods: Mods) -> bool {
@@ -338,6 +349,7 @@ impl App {
             drop(scene);
             for _ in 0..lines.unsigned_abs().min(20) {
                 self.terminal.mouse_report(
+                    mode,
                     if lines > 0 { 64 } else { 65 },
                     col.min(size.cols - 1),
                     row.min(size.lines - 1),
@@ -355,12 +367,11 @@ impl App {
     }
 }
 impl super::State {
-    fn mouse_report(&self, code: u8, col: usize, row: usize, release: bool) {
+    fn mouse_report(&self, mode: TermMode, code: u8, col: usize, row: usize, release: bool) {
         let Some(s) = self.current() else {
             return;
         };
-        let sgr = s.term.lock().mode().contains(TermMode::SGR_MOUSE);
-        if sgr {
+        if mode.contains(TermMode::SGR_MOUSE) {
             s.write(
                 format!(
                     "\x1b[<{code};{};{}{}",

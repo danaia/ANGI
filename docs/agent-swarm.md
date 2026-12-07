@@ -7,6 +7,10 @@ right. Use **Ctrl+B, then Q** to detach while they continue working. Run
 `agent angi` and choose **R** to resume. A new build creates a separate named
 session; old sessions remain available in Herdr rather than being killed.
 
+Herdr opens each role in OpenCode's minimal interactive interface. The roles
+keep their session state and peer messaging while using a terminal interface
+that works in split panes.
+
 Closing the terminal tab also detaches Herdr, and the agents keep running (and keep their memory).
 While any are running, Agent Angi's page shows an **Open Herdr** banner with the agent count. It
 focuses the tab already showing Herdr or opens a new one, running **`agent attach`**, which opens
@@ -32,15 +36,20 @@ additional agents. `agent tell builder 'message'` queues durable peer mail;
 use orchestrator or tester for the other recipients. A small background
 dispatcher submits queued messages when the receiving agent is idle/done.
 Delivery means submission to OpenCode; model/provider failures still need
-attention in that pane. `agent inbox` reads messages inside a swarm pane;
+attention in that pane. `agent inbox` shows messages already delivered to a swarm pane.
 `agent status` shows the last swarm's live agents.
+When a swarm starts with the ANGI desktop listening, its agents use `ask_user`
+for decisions that require the user. The dialog names the role and project and
+accepts a choice, a written answer, or Skip. Questions are presented in arrival
+order. Swarms started without the desktop use OpenCode's terminal questions.
 
 ## Build verification defaults
 
 Pi 4, Pi 5, Intel and Jetson Orin Nano Super images use the same Herdr role
 profiles. With LM Studio and Qwen4-35B-A3B selected for the builder, its
 requests use reasoning effort `none`. An orchestrator message starting
-`[builder-low]` enables `low` for one builder turn. Configure the LM Studio
+`[builder-low]` enables `low` for one builder turn. The orchestrator and tester
+also use `none` on this LM Studio model. Configure the LM Studio
 endpoint and role model selections for each account. GPU slots, context length
 and speculative decoding are configured on the LM Studio host.
 
@@ -52,15 +61,69 @@ the build with `agent check build -- COMMAND`. For a static web project, pass
 for a JavaScript expression that returns true, or a promise resolving to true,
 after exercising required behavior. The existing native tests still run.
 
-The runner starts Chromium after the first successful preview build, checks
+The runner starts browser verification after the first successful preview build, checks
 desktop (1536×1024) and mobile (390×844), and sends browser failures to the
 builder. It writes History after the tester records an independent successful
 build and test through `agent check` and submits `agent verify 'summary'`
 for the current revision. Browser output and command logs stay in the run
-directory. A declared preview with missing Chromium stays unverified.
-The verifier uses a system or provisioned Chromium, or the executable at
-`AGX_SWARM_CHROMIUM`. The image contains the verifier and DevTools client;
-Chromium itself requires platform-specific provisioning.
+directory. Images with ANGI Web use the included WPE WebKit verifier by
+default. It runs in a separate sandboxed session and checks the rendered
+page at both viewport sizes. The runner can use a system or provisioned
+Chromium when the ANGI Web verifier is absent. Set `AGX_SWARM_CHROMIUM` to select a
+specific Chromium executable. A declared preview stays unverified when no
+browser verifier can run.
+For a workstation browser, start the swarm with `AGX_SWARM_BROWSER_REVIEWER`
+pointing to a trusted executable. It reads the build ID, run directory,
+preview path, bundle hash and browser expectations as JSON on stdin and
+returns a JSON verdict on stdout. A pass requires both configured viewports.
+The runner checks the bundle hash before and after the review.
+
+### Fixed acceptance for any project
+
+Add `.angi/acceptance.json` to the project's root before starting a swarm:
+
+```json
+{
+  "build": ["npm", "run", "build"],
+  "test": ["npm", "test"],
+  "preview": "dist",
+  "expect": ["App title"]
+}
+```
+
+Substitute the project's actual build and test command arguments. The
+optional preview path names a static output directory or HTML file.
+The optional expectations name text that must render in both viewports.
+The runner snapshots the plan at launch and runs its commands in the
+project as the desktop user. Use a plan from a project you trust.
+
+After the builder runs `agent check build --` with the planned build command,
+the runner checks the browser preview, runs the planned test and independent
+build, and saves the passing revision to History. A tester starts when a
+failure such as an unavailable browser or command needs diagnosis. The
+runner sends ordinary test failures directly to the builder. The most
+recent passing browser result can be reused when the output bytes and
+browser expectations match. Projects without an acceptance plan use the
+independent tester workflow. The tester starts when it receives its first
+handoff and runs the given verification commands immediately.
+
+The first recorded browser check fixes the page, expected text, and smoke
+script for the run. Start a new swarm with the revised checks when acceptance
+criteria change. The runner tracks check outcomes recorded by `agent check`
+and its own verification. The second matching failure for a check goes to
+the orchestrator with the error and log. Further matching failures produce no
+additional escalation until that check passes or reports a different failure.
+
+## Human review and follow-up
+
+The runner marks each passing revision **Ready for human review** in History
+and opens the verified web bundle in ANGI Web when a desktop is available.
+Give feedback in the orchestrator pane or run
+`agent iterate 'Describe the next change'` from a terminal. The command targets
+the swarm for that pane, or the most recently started swarm from a regular
+terminal. It queues feedback for the same orchestrator, which sends the
+requested changes to the builder and ends its turn. The next revision goes
+through the same acceptance checks and returns to review.
 
 ## Native development and administration
 

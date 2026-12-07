@@ -118,6 +118,7 @@ fn restore(ui: &AppWindow, answer: &Value) {
             agent_chat::set_messages(&chat, messages);
             chat.set_session_id(field("id").into());
             chat.set_draft("".into());
+            scope.set_chat_harness(match field("harness") { "pi" => 1, "hermes" => 2, _ => 0 });
             scope.set_chat_folder(field("folder").into());
             scope.set_mode("chat".into());
         }

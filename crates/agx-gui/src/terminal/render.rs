@@ -1,10 +1,12 @@
 //! Styled row runs; only changed rows reach Slint and its existing glyph cache.
-use super::session::Proxy;
 use crate::{TerminalRow, TerminalRun};
 use alacritty_terminal::{
-    Term,
-    grid::Dimensions,
-    term::{cell::Flags, color::Colors},
+    index::{Column, Line, Point},
+    selection::SelectionRange,
+    term::{
+        cell::{Cell, Flags},
+        color::Colors,
+    },
     vte::ansi::{Color, Rgb},
 };
 use slint::{Model, ModelRc, VecModel};
@@ -82,31 +84,26 @@ pub(super) struct Run {
     pub underline: bool,
     pub strike: bool,
 }
-pub(super) fn rows(term: &Term<Proxy>) -> Vec<Vec<Run>> {
-    let content = term.renderable_content();
-    let mut rows = vec![Vec::<Run>::new(); term.screen_lines()];
-    for item in content.display_iter {
-        let y = (item.point.line.0 + content.display_offset as i32) as usize;
-        if y >= rows.len() {
-            continue;
-        }
-        let cell = item.cell;
+pub(super) fn row_runs(
+    cells: &[Cell],
+    line: Line,
+    colors: &Colors,
+    selection: Option<SelectionRange>,
+) -> Vec<Run> {
+    let mut row: Vec<Run> = Vec::new();
+    for (col, cell) in cells.iter().enumerate() {
         if cell
             .flags
             .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
         {
             continue;
         }
-        let mut fg = resolve(cell.fg, content.colors, cell.flags, true);
-        let mut bg = resolve(cell.bg, content.colors, cell.flags, false);
+        let mut fg = resolve(cell.fg, colors, cell.flags, true);
+        let mut bg = resolve(cell.bg, colors, cell.flags, false);
         if cell.flags.contains(Flags::INVERSE) {
             std::mem::swap(&mut fg, &mut bg);
         }
-        if content
-            .selection
-            .as_ref()
-            .is_some_and(|selection| selection.contains(item.point))
-        {
+        if selection.is_some_and(|selection| selection.contains(Point::new(line, Column(col)))) {
             // Pebble dark line-strong: a neutral selection that keeps ANSI text legible.
             bg = slint::Color::from_rgb_u8(69, 69, 69);
         }
@@ -116,7 +113,7 @@ pub(super) fn rows(term: &Term<Proxy>) -> Vec<Vec<Run>> {
             cell.c
         };
         let run = Run {
-            col: item.point.column.0,
+            col,
             cells: if cell.flags.contains(Flags::WIDE_CHAR) {
                 2
             } else {
@@ -130,7 +127,6 @@ pub(super) fn rows(term: &Term<Proxy>) -> Vec<Vec<Run>> {
             underline: cell.flags.intersects(Flags::ALL_UNDERLINES),
             strike: cell.flags.contains(Flags::STRIKEOUT),
         };
-        let row = &mut rows[y];
         let merged = row.last().is_some_and(|last| {
             last.col + last.cells == run.col
                 && last.fg == run.fg
@@ -151,7 +147,7 @@ pub(super) fn rows(term: &Term<Proxy>) -> Vec<Vec<Run>> {
             text.extend(extra);
         }
     }
-    rows
+    row
 }
 
 /// Preserve row model identity across streaming updates and replace the inner
@@ -159,19 +155,23 @@ pub(super) fn rows(term: &Term<Proxy>) -> Vec<Vec<Run>> {
 pub(super) fn publish(
     model: &mut Rc<VecModel<TerminalRow>>,
     previous: &mut Vec<Vec<Run>>,
-    rows: Vec<Vec<Run>>,
+    lines: usize,
+    rows: Vec<(usize, Vec<Run>)>,
 ) -> bool {
-    if previous.len() != rows.len() {
+    if previous.len() != lines {
+        debug_assert_eq!(rows.len(), lines);
         *model = Rc::new(VecModel::from(
-            rows.iter().map(|row| row_model(row)).collect::<Vec<_>>(),
+            rows.iter()
+                .map(|(_, row)| row_model(row))
+                .collect::<Vec<_>>(),
         ));
-        *previous = rows;
+        *previous = rows.into_iter().map(|(_, row)| row).collect();
         return true;
     }
-    for (index, (old, next)) in previous.iter_mut().zip(rows).enumerate() {
-        if *old != next {
+    for (index, next) in rows {
+        if previous[index] != next {
             model.set_row_data(index, row_model(&next));
-            *old = next;
+            previous[index] = next;
         }
     }
     false
@@ -218,7 +218,8 @@ mod tests {
         assert!(publish(
             &mut model,
             &mut previous,
-            vec![vec![run("unchanged")], vec![run("before")]],
+            2,
+            vec![(0, vec![run("unchanged")]), (1, vec![run("before")])],
         ));
         let stable_model = model.clone();
         let stable_row = model.row_data(0).unwrap().runs;
@@ -226,7 +227,8 @@ mod tests {
         assert!(!publish(
             &mut model,
             &mut previous,
-            vec![vec![run("unchanged")], vec![run("after")]],
+            2,
+            vec![(1, vec![run("after")])],
         ));
         assert!(Rc::ptr_eq(&stable_model, &model));
         assert!(stable_row == model.row_data(0).unwrap().runs);

@@ -1,6 +1,6 @@
 //! Exercise the integration contract, not Alacritty's own parser implementation.
 use super::{
-    render,
+    frame,
     session::{AgentRun, Proxy, Session, Size, agent_arguments},
 };
 use alacritty_terminal::{
@@ -28,12 +28,12 @@ fn feed(term: &mut Term<Proxy>, bytes: &[u8]) {
 fn native_rows_preserve_truecolor_styles_and_wide_unicode() {
     let mut term = terminal();
     feed(&mut term, b"\x1b[38;2;12;34;56;4mRGB\x1b[0m");
-    let rows = render::rows(&term);
+    let rows = frame::all_rows(&term);
     assert_eq!(rows[0][0].text, "RGB");
     assert!(rows[0][0].underline);
     assert_eq!(rows[0][0].fg, slint::Color::from_rgb_u8(12, 34, 56));
     feed(&mut term, "\r\nA界e\u{301}".as_bytes());
-    let rows = render::rows(&term);
+    let rows = frame::all_rows(&term);
     assert!(rows[1][0].text.starts_with("A界e\u{301}"));
     assert_eq!(rows[1].iter().map(|r| r.cells).sum::<usize>(), 80);
 }
@@ -42,18 +42,18 @@ fn alternate_screen_restores_primary_and_scrollback_is_searchable() {
     let mut term = terminal();
     feed(&mut term, b"primary\x1b[?1049hsecondary");
     assert!(
-        render::rows(&term)[0]
+        frame::all_rows(&term)[0]
             .iter()
             .any(|r| r.text.contains("secondary"))
     );
     feed(&mut term, b"\x1b[?1049l");
-    assert!(render::rows(&term)[0][0].text.starts_with("primary"));
+    assert!(frame::all_rows(&term)[0][0].text.starts_with("primary"));
     for _ in 0..30 {
         feed(&mut term, b"\r\nscrollback");
     }
     assert!(term.history_size() > 0);
     term.scroll_display(Scroll::Top);
-    assert!(render::rows(&term)[0][0].text.starts_with("primary"));
+    assert!(frame::all_rows(&term)[0][0].text.starts_with("primary"));
 }
 #[test]
 fn shell_pty_resizes_and_closing_it_reaps_the_child() {
@@ -65,14 +65,17 @@ fn shell_pty_resizes_and_closing_it_reaps_the_child() {
         lines: 24,
     })
     .unwrap();
-    session.resize(Size {
+    let start = Instant::now();
+    while !session.resize(Size {
         cols: 100,
         lines: 30,
-    });
+    }) {
+        assert!(start.elapsed() < Duration::from_secs(5), "PTY remained busy during resize");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     session.write(b"printf '__ANGI_PTY_OK__'; stty size\r".to_vec());
-    let start = Instant::now();
     loop {
-        let rows = render::rows(&session.term.lock());
+        let rows = frame::all_rows(&session.term.lock());
         if rows.iter().any(|r| {
             r.iter()
                 .any(|run| run.text.contains("__ANGI_PTY_OK__30 100"))
@@ -127,4 +130,41 @@ fn agent_arguments_select_the_operating_system_or_a_project_folder() {
         agent_arguments("make it".into(), AgentRun::Project { folder: "/home/dana/shop".into(), single: false, harness: "hermes" }),
         ["--harness", "hermes", "angi", "--prompt", "make it", "--project", "/home/dana/shop"]
     );
+}
+
+#[test]
+fn pointer_resize_holds_the_target_and_affected_tiles_until_release() {
+    use crate::{App, input::Drag, wm::Kind};
+
+    let mut app = App::new();
+    let terminal = Kind::Terminal;
+    let neighbor = Kind::TerminalWindow(1);
+    app.desk.goto(2);
+    app.desk.open(neighbor);
+    app.desk.open(terminal);
+    app.desk.toggle_float();
+
+    app.drag = Drag::ResizeFloat {
+        kind: terminal,
+        edges: Default::default(),
+    };
+    assert!(app.hold_terminal_frame(terminal, true));
+    assert!(!app.hold_terminal_frame(neighbor, true));
+
+    app.desk.toggle_float();
+    app.drag = Drag::ResizeTiled {
+        kind: terminal,
+        sx: 1.,
+        sy: 1.,
+    };
+    assert!(app.hold_terminal_frame(terminal, false));
+    assert!(app.hold_terminal_frame(neighbor, true));
+    assert!(!app.hold_terminal_frame(neighbor, false));
+
+    app.drag = Drag::Split { split: 1 };
+    assert!(app.hold_terminal_frame(neighbor, true));
+
+    app.up(0., 0., true);
+    assert!(!app.hold_terminal_frame(terminal, true));
+    assert!(!app.hold_terminal_frame(neighbor, true));
 }

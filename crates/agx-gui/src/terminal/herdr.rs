@@ -19,7 +19,10 @@ impl App {
             return;
         };
         self.terminal_select(ui, kind);
-        self.terminal.active = tab;
+        if self.terminal.active != tab {
+            self.terminal.active = tab;
+            self.terminal.reset_frame();
+        }
         self.terminal.dirty();
         // Brings the window to this workspace, restores it if collapsed and focuses it.
         self.desk.open(kind);

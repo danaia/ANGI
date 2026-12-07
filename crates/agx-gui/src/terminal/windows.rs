@@ -1,6 +1,6 @@
 //! Independent terminal window contexts and UI snapshots.
-use super::State;
-use crate::{App, AppWindow, Terminal, TerminalView, wm::Kind};
+use super::{State, frame};
+use crate::{App, AppWindow, Terminal, TerminalView, input::Drag, wm::Kind};
 use slint::{ComponentHandle, Model};
 impl App {
     pub(crate) fn terminal_select(&mut self, ui: &AppWindow, kind: Kind) {
@@ -47,7 +47,20 @@ impl App {
         self.terminal_new_window(ui);
         self.terminal.start_directory = Some(directory);
     }
-    pub(super) fn terminal_windows_tick(&mut self, ui: &AppWindow) {
+    /// Leave the last frame in place until the gesture ends. The next tick uses
+    /// the final geometry, including any split changes that affected a neighbor.
+    pub(super) fn hold_terminal_frame(&self, kind: Kind, grid_changed: bool) -> bool {
+        match self.drag {
+            Drag::ResizeFloat { kind: target, .. } => kind == target,
+            Drag::ResizeTiled { kind: target, .. } if kind == target => true,
+            Drag::ResizeTiled { .. } | Drag::Split { .. } => {
+                grid_changed && !self.desk.is_floating(kind)
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn terminal_windows_tick(&mut self, ui: &AppWindow, renderer: &frame::Worker) {
         let mut kinds: Vec<_> = self
             .view
             .scene
@@ -88,7 +101,7 @@ impl App {
         }
         for kind in kinds {
             self.terminal_select(ui, kind);
-            let changed = self.terminal_tick(ui);
+            let changed = self.terminal_tick(ui, renderer);
             let index = if let Kind::TerminalWindow(id) = kind {
                 id as usize + 1
             } else {

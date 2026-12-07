@@ -1,4 +1,5 @@
 //! Lazy, native terminal sessions composed into ANGI's existing window manager.
+mod frame;
 mod herdr;
 mod input;
 mod keys;
@@ -20,7 +21,15 @@ use alacritty_terminal::{
 pub(crate) use session::AgentRun;
 use session::{Session, Size};
 use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
-use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering, time::Duration};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{
+        atomic::Ordering,
+        mpsc::{Receiver, TryRecvError},
+    },
+    time::Duration,
+};
 #[derive(Default)]
 pub(super) struct State {
     snapshot: Option<crate::TerminalView>,
@@ -29,6 +38,8 @@ pub(super) struct State {
     active: usize,
     rows: Rc<VecModel<TerminalRow>>,
     previous: Vec<Vec<render::Run>>,
+    viewport: Option<frame::Viewport>,
+    pending_frame: Option<Receiver<Option<frame::Frame>>>,
     clipboard: String,
     pub captured: bool,
     mouse_button: Option<u8>,
@@ -62,6 +73,11 @@ impl State {
             s.signals.dirty.store(true, Ordering::Release);
         }
     }
+    fn reset_frame(&mut self) {
+        self.pending_frame = None;
+        self.viewport = None;
+    }
+
     fn tabs(&self, ui: &AppWindow) {
         let labels = self
             .sessions
@@ -89,7 +105,7 @@ impl State {
     }
 }
 impl App {
-    fn terminal_tick(&mut self, ui: &AppWindow) -> bool {
+    fn terminal_tick(&mut self, ui: &AppWindow, renderer: &frame::Worker) -> bool {
         if !self.desk.is_open(self.terminal_kind) {
             if !self.terminal.sessions.is_empty() || self.terminal.attempted {
                 self.terminal = State::default();
@@ -108,7 +124,10 @@ impl App {
         let Some(placed) = placed else {
             if self.terminal.last_focus {
                 if let Some(s) = self.terminal.current() {
-                    if s.term.lock().mode().contains(TermMode::FOCUS_IN_OUT) {
+                    let Some(term) = s.term.try_lock_unfair() else {
+                        return false;
+                    };
+                    if term.mode().contains(TermMode::FOCUS_IN_OUT) {
                         s.write(b"\x1b[O".to_vec());
                     }
                 }
@@ -127,47 +146,85 @@ impl App {
             global.get_font_size(),
             global.get_search_visible(),
         );
+        if let Some(session) = self.terminal.current()
+            && self.hold_terminal_frame(self.terminal_kind, session.size != size)
+        {
+            return false;
+        }
         let state = &mut self.terminal;
         let Some(session) = state.sessions.get_mut(state.active) else {
             return true;
         };
-        session.resize(size);
+        if session.size != size {
+            if !session.resize(size) {
+                return false;
+            }
+            state.pending_frame = None;
+            state.viewport = None;
+        }
         let focused = self.desk.focused() == Some(self.terminal_kind) && !ui.get_menu_open();
-        if focused != state.last_focus {
-            if session.term.lock().mode().contains(TermMode::FOCUS_IN_OUT) {
+        if focused != state.last_focus
+            && let Some(term) = session.term.try_lock_unfair()
+        {
+            if term.mode().contains(TermMode::FOCUS_IN_OUT) {
                 session.write(if focused { b"\x1b[I" } else { b"\x1b[O" }.to_vec());
             }
             state.last_focus = focused;
             session.signals.dirty.store(true, Ordering::Release);
         }
         global.set_focused(focused);
-        if !session.signals.dirty.swap(false, Ordering::AcqRel) {
-            return false;
+        let frame = match state.pending_frame.as_ref().map(Receiver::try_recv) {
+            Some(Ok(frame)) => {
+                state.pending_frame = None;
+                if let Some(frame) = &frame {
+                    state.viewport = Some(frame.viewport);
+                } else {
+                    session.signals.dirty.store(true, Ordering::Release);
+                }
+                frame
+            }
+            Some(Err(TryRecvError::Disconnected)) => {
+                state.pending_frame = None;
+                session.signals.dirty.store(true, Ordering::Release);
+                None
+            }
+            _ => None,
+        };
+        if state.pending_frame.is_none()
+            && (session.signals.dirty.swap(false, Ordering::AcqRel) || state.viewport.is_none())
+        {
+            state.pending_frame = renderer.request(session, state.viewport);
+            if state.pending_frame.is_none() {
+                session.signals.dirty.store(true, Ordering::Release);
+            }
         }
-        let Some(term) = session.term.try_lock_unfair() else {
-            session.signals.dirty.store(true, Ordering::Release);
+        let Some(frame) = frame else {
             return false;
         };
-        let rows = render::rows(&term);
-        let content = term.renderable_content();
-        let cursor = content.cursor.point;
-        let offset = content.display_offset;
-        let show_cursor = content.mode.contains(TermMode::SHOW_CURSOR);
-        drop(term);
         if session.starting
             && (session.signals.exited.load(Ordering::Acquire)
-                || rows.iter().flatten().any(|run| !run.text.trim().is_empty()))
+                || frame
+                    .rows
+                    .iter()
+                    .flat_map(|(_, row)| row)
+                    .any(|run| !run.text.trim().is_empty()))
         {
             session.starting = false;
         }
         global.set_busy(session.starting);
-        if render::publish(&mut state.rows, &mut state.previous, rows) {
+        let offset = frame.offset();
+        if render::publish(
+            &mut state.rows,
+            &mut state.previous,
+            frame.lines,
+            frame.rows,
+        ) {
             global.set_rows(ModelRc::from(state.rows.clone()));
         }
-        let y = cursor.line.0 + offset as i32;
-        global.set_cursor_col(cursor.column.0 as i32);
+        let y = frame.cursor.line.0 + offset as i32;
+        global.set_cursor_col(frame.cursor.column.0 as i32);
         global.set_cursor_row(y);
-        global.set_cursor_visible(show_cursor && y >= 0 && y < (size.lines as i32));
+        global.set_cursor_visible(frame.show_cursor && y >= 0 && (y as usize) < frame.lines);
         global.set_title(format!("Terminal · {}", *session.signals.title.lock().unwrap()).into());
         global.set_status(
             format!(
@@ -239,6 +296,7 @@ impl App {
             Ok(session) => {
                 self.terminal.sessions.push(session);
                 self.terminal.active = self.terminal.sessions.len() - 1;
+                self.terminal.reset_frame();
                 global.set_error("".into());
                 global.set_busy(true);
             }
@@ -343,7 +401,7 @@ impl App {
             }
             _ => return,
         }
-        self.terminal.previous.clear();
+        self.terminal.reset_frame();
         self.terminal.captured = false;
         self.terminal.search_origin = None;
         self.terminal.dirty();
@@ -423,10 +481,11 @@ pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> Timer {
         }
     });
     let timer = Timer::default();
+    let renderer = frame::Worker::start();
     let (weak, state) = (ui.as_weak(), app.clone());
     timer.start(TimerMode::Repeated, Duration::from_millis(16), move || {
         if let (Some(ui), Ok(mut app)) = (weak.upgrade(), state.try_borrow_mut()) {
-            app.terminal_windows_tick(&ui);
+            app.terminal_windows_tick(&ui, &renderer);
         }
     });
     timer

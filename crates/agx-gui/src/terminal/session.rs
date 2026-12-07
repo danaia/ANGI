@@ -290,15 +290,17 @@ impl Session {
             let _ = self.sender.send(Msg::Input(bytes.into()));
         }
     }
-    pub fn resize(&mut self, size: Size) {
-        if size == self.size {
-            return;
-        }
-        self.term.lock().resize(size);
+    pub fn resize(&mut self, size: Size) -> bool {
+        let Some(mut term) = self.term.try_lock_unfair() else {
+            return false;
+        };
+        term.resize(size);
+        drop(term);
         self.size = size;
         *self.signals.size.lock().unwrap() = size.window();
         let _ = self.sender.send(Msg::Resize(size.window()));
         self.signals.dirty.store(true, Ordering::Release);
+        true
     }
 }
 impl Drop for Session {

@@ -185,7 +185,7 @@ def launch(state, brief, project=None):
     if harness == "opencode":
         os.environ["OPENCODE_CONFIG_CONTENT"] = config
     else:
-        env, models = harnesses.prepare(harness, run / harness)
+        env, models = harnesses.prepare(harness, run / harness, herdr=True)
         os.environ.update(env)
         for role in ROLES:
             (run / f"{role}-profile.md").write_text(json.loads(config)["agent"][f"angi-{role}"]["prompt"])
@@ -244,7 +244,8 @@ def start_for_run(run, manifest, role, pane, prompt):
     harness = manifest.get("harness", "opencode")
     if harness == "opencode":
         return start_role(session, role, pane, prompt)
-    prompt = f"Read {run / (role + '-profile.md')} and follow that ANGI role for this session. {prompt}"
+    profile = shlex.quote(str(run / (role + "-profile.md")))
+    prompt = f"Read {profile} and follow that ANGI role for this session. {prompt}"
     args = arguments(harness, manifest["harness_models"][role], prompt)
     return herdr(session, "agent", "start", role, "--kind", harness, "--pane", pane, "--timeout", "60000",
                 "--", *args, timeout=65)
@@ -304,7 +305,7 @@ def attach_run(run):
         os.environ["OPENCODE_CONFIG_CONTENT"] = role_config(project, plan=manifest.get("acceptance"))
     else:
         from harnesses import prepare
-        env, _ = prepare(manifest["harness"], run / manifest["harness"])
+        env, _ = prepare(manifest["harness"], run / manifest["harness"], herdr=True)
         os.environ.update(env)
     name = manifest["session"]
     start_server(name, run)
@@ -316,13 +317,13 @@ def status():
     state = Path(os.environ["XDG_STATE_HOME"]) / "angi-swarm"
     run = selected(state)
     manifest = json.loads((run / "run.json").read_text())
-    from swarm_checks import load
+    from swarm_checks import load, project, revision
 
     result = herdr(manifest["session"], "agent", "list")
     report = load(run / "report.json")
     browser = load(run / "browser-result.json")
     build = load(run / "builder-build.json")
-    if report.get("verification") and report["verification"].get("revision") == build.get("revision"):
+    if report.get("verification") and report["verification"].get("revision") == build.get("revision") == revision(project(run)):
         outcome = "ready_for_review"
     elif build.get("preview_error") or browser.get("status") in {"failed", "unavailable", "stale"} or build.get("exit", 0) != 0:
         outcome = "verification_blocked"

@@ -37,6 +37,31 @@ class VerifiedBuild(unittest.TestCase):
         with patch.dict(os.environ, {"AGX_SWARM_ROLE": role}):
             return check([kind, *options, "--", sys.executable, "-c", source])
 
+    def test_pi_os_runs_one_focused_test_and_saves_revision_bound_evidence(self):
+        (self.run / "run.json").write_text('{"mode":"os","harness":"pi"}')
+        (self.root / "verify.py").write_text("print('targeted test passed')")
+        command = json.dumps([sys.executable, "verify.py"])
+        self.assertEqual(self.command("builder", "build", ["--test-command", command]), 0)
+        with patch("work_history.write_report", wraps=write_report) as report:
+            tick(self.run, self.root)
+            tick(self.run, self.root)
+            report.assert_called_once()
+        evidence = load(self.run / "report.json")["verification"]
+        self.assertEqual(evidence["stage"], "focused_checks")
+        self.assertEqual(len(list(self.run.glob("*-runner-test.log"))), 1)
+        self.assertEqual(evidence["revision"], load(self.run / "runner-test.json")["revision"])
+        with database(self.run) as connection:
+            self.assertEqual(connection.execute("SELECT count(*) FROM mail WHERE recipient='tester'").fetchone()[0], 0)
+
+    def test_pi_os_stale_build_does_not_start_the_focused_test(self):
+        (self.run / "run.json").write_text('{"mode":"os","harness":"pi"}')
+        command = json.dumps([sys.executable, "-c", "raise SystemExit(3)"])
+        self.assertEqual(self.command("builder", "build", ["--test-command", command]), 0)
+        (self.root / "src").write_text("new revision")
+        tick(self.run, self.root)
+        self.assertFalse((self.run / "report.json").exists())
+        self.assertFalse((self.run / "runner-test.json").exists())
+
     def build_preview(self):
         source = "from pathlib import Path; Path('dist').mkdir(exist_ok=True); Path('dist/index.html').write_text('Queue')"
         self.assertEqual(self.command("builder", "build", ["--preview", "dist", "--expect", "Queue"], source), 0)

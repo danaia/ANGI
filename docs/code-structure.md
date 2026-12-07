@@ -208,9 +208,13 @@ launch and uses for independent fixed checks.
 The shared OpenCode plugin `profiles/compaction-memory.js` calls
 `compaction_memory.py` to recover session anchors and maintain one rolling
 continuation checkpoint on the corresponding knowledge graph node.
-Pi Dev's `profiles/pi-lookup-guard.mjs` watches repeated source lookups in the
-swarm builder, keeps its recovery instruction across compactions, and calls
-`pi_lookup_guard.py` to record the lesson and queue one orchestrator escalation.
+Pi Dev's `profiles/pi-lookup-guard.mjs` bounds unproductive source inspection
+and calls `pi_lookup_guard.py` to escalate once per role. Its
+`profiles/pi-workflow-checkpoint.mjs` keeps the latest assignment, confirmed
+edits, check evidence and timing across compactions. `pi_os_workflow.py` selects
+entry points from the current OS checkout. For Pi Dev OS work, `swarm_checks.py`
+can run a submitted focused test against the recorded build revision and save
+the result for review.
 Buildroot and Yocto install the same role profiles and worker. The development
 skill and role profiles are separate assets. `angi-root.c` is the small administrator execution boundary;
 `sdk-env.sh` and `angi-build.sh` own native build configuration. SDK preparation,

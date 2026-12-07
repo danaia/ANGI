@@ -24,7 +24,7 @@ test('equivalent lookups steer after the third result and pause after the sevent
   assert.match(hooks.get('context')({ messages: [] }).messages[0].content, /one targeted lookup/)
   // A compacted request may contain none of the original tool messages.
   hooks.get('session_start')({}, ctx)
-  assert.match(hooks.get('context')({ messages: [] }).messages[0].content, /repeated source lookups/)
+  assert.match(hooks.get('context')({ messages: [] }).messages[0].content, /repeated source lookups/i)
   for (let index = 0; index < 7; index++) lookup(index)
   await hooks.get('turn_end')({}, ctx)
   await hooks.get('turn_end')({}, ctx)
@@ -40,4 +40,21 @@ test('equivalent lookups steer after the third result and pause after the sevent
   assert.equal(paused, 1)
   hooks.get('tool_result')({ toolName: 'edit', content: [], input: {} })
   assert.equal(hooks.get('context')({ messages: [] }), undefined)
+})
+
+test('distinct tester lookups yield once when the inspection budget is exhausted', async () => {
+  process.env.AGX_SWARM_ROLE = 'tester'
+  const hooks = new Map()
+  let paused = false
+  register({ on: (name, handler) => hooks.set(name, handler), appendEntry() {} }, async reason => {
+    assert.equal(reason, 'inspection')
+    return 'queued'
+  })
+  for (let index = 0; index < 24; index++) {
+    hooks.get('tool_result')({ toolName: 'read', input: { path: `src/file${index}` },
+      content: [{ type: 'text', text: `file ${index}` }] })
+    if (index === 11) assert.match(hooks.get('context')({ messages: [] }).messages[0].content, /evidence is pending/)
+  }
+  await hooks.get('turn_end')({}, { abort() { paused = true }, ui: { notify() {} } })
+  assert.equal(paused, true)
 })

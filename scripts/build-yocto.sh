@@ -4,8 +4,8 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 BOARD=${BOARD:-orin-nano-super}
 ACTION=${1:-build}
 case "$ACTION" in
-    prepare|configure|dependencies|build|reference|check|agent-sdk) ;;
-    *) echo "Usage: $0 {prepare|configure|dependencies|build|reference|check|agent-sdk}" >&2; exit 2 ;;
+    prepare|configure|dependencies|build|reference|check|agent-sdk|desktop) ;;
+    *) echo "Usage: $0 {prepare|configure|dependencies|build|reference|check|agent-sdk|desktop}" >&2; exit 2 ;;
 esac
 if [[ "$BOARD" != orin-nano-super || $(uname -m) != x86_64 || $(id -u) == 0 ]]; then
     echo 'The Orin Nano Super build requires an unprivileged x86-64 Linux host.' >&2
@@ -97,6 +97,12 @@ if [[ "$recipe" == angi-image-minimal ]]; then
 fi
 if [[ "$recipe" == angi-image-minimal ]]; then
     # Cargo vendors both lockfiles before the network-isolated BitBake tasks run.
+    if [[ "$ACTION" == desktop ]]; then
+        desktop_tree() {
+            PYTHONPATH="$ROOT/apps/agent" python3 -c 'import sys, releases; print(releases.tree_hash(sys.argv[1]))' "$ROOT"
+        }
+        source_tree=$(desktop_tree)
+    fi
     mkdir -p generated
     stage="$builddir/generated/source"
     AGX_RUST_PACKAGE_STAGE="$stage" "$ROOT/scripts/prepare-rust-package.sh" --desktop > generated/vendor.log 2>&1 ||
@@ -106,9 +112,11 @@ if [[ "$recipe" == angi-image-minimal ]]; then
     tar --sort=name --mtime=@0 --owner=0 --group=0 -C "$stage" -cf - . |
         zstd -q -f -T0 -o generated/agx-source.tar.zst.tmp
     mv -f -- generated/agx-source.tar.zst.tmp generated/agx-source.tar.zst
-    tar --sort=name --mtime=@0 --owner=0 --group=0 --exclude=tests \
-        -C "$ROOT/apps/web" -cf - . | zstd -q -f -o generated/agx-web-source.tar.zst.tmp
-    mv -f -- generated/agx-web-source.tar.zst.tmp generated/agx-web-source.tar.zst
+    if [[ "$ACTION" != desktop ]]; then
+        tar --sort=name --mtime=@0 --owner=0 --group=0 --exclude=tests \
+            -C "$ROOT/apps/web" -cf - . | zstd -q -f -o generated/agx-web-source.tar.zst.tmp
+        mv -f -- generated/agx-web-source.tar.zst.tmp generated/agx-web-source.tar.zst
+    fi
     if [[ "$ACTION" == build || "$ACTION" == dependencies ]]; then
         "$ROOT/scripts/prepare-agent-harnesses.sh" "$builddir/generated/agx-harnesses-arm64.tar.gz"
     fi
@@ -117,6 +125,16 @@ fi
 case "$ACTION" in
     configure) bitbake -p ;;
     dependencies) bitbake -g "$recipe" ;;
+    desktop)
+        bitbake -c package agx-desktop
+        [[ $(desktop_tree) == "$source_tree" ]] || { echo 'The checkout changed during the desktop build. Run the build again.' >&2; exit 1; }
+        packages=$(bitbake-getvar -q --value -r agx-desktop PKGDEST)
+        artifact="$builddir/desktop/$source_tree"
+        install -Dm0755 "$packages/agx-desktop/usr/bin/agx-gui" "$artifact/agx-gui"
+        printf '%s\n' "$source_tree" > "$artifact/source-tree"
+        (cd "$artifact" && sha256sum agx-gui source-tree > SHA256SUMS)
+        printf 'Jetson desktop artifact: %s\n' "$artifact"
+        ;;
     agent-sdk)
         bitbake agx-desktop gcc binutils pkgconf
         "$ROOT/scripts/prepare-jetson-agent-sdk.sh" "$builddir" "$builddir/agent-sdk"

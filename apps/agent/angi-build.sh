@@ -56,8 +56,9 @@ case "${1:-}" in
     cli) cargo build --locked --release -p agx-cli ;;
     gui) cargo build --locked --release --manifest-path crates/agx-gui/Cargo.toml --no-default-features --features kms,wayland
          [[ -n $warm_key ]] && printf '%s\n' "$warm_key" > "$warm_stamp" ;;
+    gui-check) cargo check --offline --locked --manifest-path crates/agx-gui/Cargo.toml --no-default-features --features kms,wayland ;;
     test) cargo test --locked --workspace -- --test-threads=1 ;;
-    gui-test) cargo test --locked --manifest-path crates/agx-gui/Cargo.toml --no-default-features --features kms,wayland ;;
+    gui-test) shift; cargo test --locked --manifest-path crates/agx-gui/Cargo.toml --no-default-features --features kms,wayland "$@" ;;
     env) echo /usr/share/agx/agent/sdk-env.sh ;;
-    *) echo 'Usage: angi-build {cli|gui|test|gui-test|env}' >&2; exit 2 ;;
+    *) echo 'Usage: angi-build {cli|gui|gui-check|test|gui-test [FILTER]|env}' >&2; exit 2 ;;
 esac

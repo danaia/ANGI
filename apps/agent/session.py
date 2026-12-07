@@ -187,8 +187,14 @@ def launch(state, brief, project=None):
     else:
         env, models = harnesses.prepare(harness, run / harness, herdr=True)
         os.environ.update(env)
+        profiles = json.loads(config)["agent"]
+        if harness == "pi" and project is None:
+            import pi_os_workflow
+
+            profiles["angi-builder"]["prompt"] += "\n\n" + pi_os_workflow.prompt(workdir, brief)
+            profiles["angi-tester"]["prompt"] = pi_os_workflow.TESTER + "\n\n" + scope_text()
         for role in ROLES:
-            (run / f"{role}-profile.md").write_text(json.loads(config)["agent"][f"angi-{role}"]["prompt"])
+            (run / f"{role}-profile.md").write_text(profiles[f"angi-{role}"]["prompt"])
     start_server(name, run)
     workspace = herdr(name, "workspace", "create", "--cwd", str(workdir), "--label", label, "--env", f"AGX_SWARM_RUN={run}", "--env", "AGX_SWARM_ROLE=orchestrator", "--env", "OPENCODE_CONFIG_CONTENT=" + config, "--no-focus")
     root = workspace["root_pane"]["pane_id"]
@@ -355,7 +361,8 @@ def status():
     build = load(run / "builder-build.json")
     if report.get("verification") and report["verification"].get("revision") == build.get("revision") == revision(project(run)):
         outcome = "ready_for_review"
-    elif build.get("preview_error") or browser.get("status") in {"failed", "unavailable", "stale"} or build.get("exit", 0) != 0:
+    elif build.get("preview_error") or browser.get("status") in {"failed", "unavailable", "stale"} or build.get("exit", 0) != 0 or (
+            build.get("focused_test") and focused_test_failed(run, build)):
         outcome = "verification_blocked"
     else:
         outcome = "awaiting_verification"
@@ -367,6 +374,13 @@ def status():
         session_open = False
     print(json.dumps({**result, "harness": manifest.get("harness", "opencode"),
                       "run_status": outcome, "session_open": session_open}, indent=2))
+
+
+def focused_test_failed(run, build):
+    from swarm_checks import load
+
+    test = load(run / "runner-test.json")
+    return test.get("build_id") == build.get("id") and test.get("exit", 0) != 0
 
 
 def ensure_dispatcher(run):

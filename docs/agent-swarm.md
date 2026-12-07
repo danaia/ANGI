@@ -60,6 +60,20 @@ failures and ends the command's process group. A Herdr pane can stay open for
 review and iteration. `agent status` includes a separate `run_status` for
 verification.
 
+Pi Dev OS builders receive matching source entry points from the current
+checkout. For a focused terminal change, a single handoff can run the native
+desktop preflight and a filtered test:
+
+```sh
+agent check build --test-command '["angi-build","gui-test","terminal::"]' -- angi-build gui-check
+```
+
+The runner reuses the recorded build evidence on the same revision and saves
+the test result for review. The report distinguishes this from testing the
+running desktop. Pi preserves the current brief, latest refinement, confirmed
+edits and last check across compaction. The run also records time to the first
+edit and check and the number of source inspections before the first check.
+
 ## Build verification defaults
 
 Pi 4, Pi 5, Intel and Jetson Orin Nano Super images use the same Herdr role

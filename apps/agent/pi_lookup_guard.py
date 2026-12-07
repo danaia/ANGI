@@ -1,4 +1,7 @@
-"""Escalate a Pi builder lookup loop and keep a bounded lesson in ANGI memory."""
+"""Escalate Pi source inspection loops and keep a bounded lesson in ANGI memory."""
+import os
+import sys
+
 from graph import open_graph
 from graph_capture import safe
 from messaging import current_run, database, insert_mail
@@ -22,16 +25,26 @@ def remember(run):
 
 def main():
     run = current_run()
+    role = os.environ.get("AGX_SWARM_ROLE", "builder")
+    if role not in ("builder", "tester"):
+        raise ValueError("Only development roles may escalate source inspection.")
+    reason = sys.argv[1] if len(sys.argv) > 1 else "repeated"
+    if role == "builder" and reason == "repeated":
+        notice = NOTICE
+    else:
+        cause = "after repeated source lookups" if reason == "repeated" else "after 24 source inspections without an edit or check"
+        notice = (f"Pi Dev paused the {role} {cause}. Send one focused next action "
+                  "or surface the missing evidence for human review.")
     with database(run) as connection:
         # Give the orchestrator one automatic recovery per run. A second stall
         # still pauses the builder and remains visible in its pane for review.
-        sent = connection.execute("SELECT 1 FROM mail WHERE sender='builder' AND recipient='orchestrator' AND body=?",
-                                  (NOTICE,)).fetchone()
-        if sent is None:
-            insert_mail(connection, "builder", "orchestrator", NOTICE)
-    if sent is None:
+        connection.execute("CREATE TABLE IF NOT EXISTS pi_lookup_escalations (role TEXT PRIMARY KEY)")
+        sent = connection.execute("INSERT OR IGNORE INTO pi_lookup_escalations VALUES (?)", (role,)).rowcount == 0
+        if not sent:
+            insert_mail(connection, role, "orchestrator", notice)
+    if not sent and reason == "repeated":
         remember(run)
-    print("queued" if sent is None else "already-queued")
+    print("already-queued" if sent else "queued")
 
 
 if __name__ == "__main__":

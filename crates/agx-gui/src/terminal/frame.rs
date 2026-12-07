@@ -172,10 +172,7 @@ mod tests {
 
     #[test]
     fn damage_updates_preserve_the_screen_through_selection_and_scrollback() {
-        let size = Size {
-            cols: 100,
-            lines: 30,
-        };
+        let size = Size::test(100, 30);
         let mut term = Term::new(Config::default(), &size, Proxy::new(size));
         let mut parser: Processor = Processor::new();
         parser.advance(&mut term, b"first\r\nsecond\r\nthird");

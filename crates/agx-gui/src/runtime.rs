@@ -200,6 +200,16 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     hook!(on_layout_toggle, |a, ui| a.run(&ui, Cmd::CycleLayout));
+    // A single click on the memory badge opens btop in ANGI Terminal; the process overlay is the
+    // fallback when btop is not installed.
+    hook!(on_memory_badge_clicked, |a, ui| {
+        let path = crate::library::bin_directory().join("btop");
+        if path.is_file() {
+            a.terminal_open_btop(&ui, &path.to_string_lossy());
+        } else {
+            ui.global::<crate::MemoryProcesses>().invoke_show();
+        }
+    });
     hook!(on_browser_key, |a,
                            ui,
                            text,

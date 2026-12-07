@@ -254,6 +254,8 @@ def check(images, expected_board=None):
                          "usr/libexec/agx-agent/acceptance_plan.py",
                          "usr/libexec/agx-agent/compaction_memory.py",
                          "usr/share/agx/agent/profiles/compaction-memory.js",
+                         "usr/share/agx/agent/profiles/pi-lookup-guard.mjs",
+                         "usr/libexec/agx-agent/pi_lookup_guard.py",
                          "usr/share/agx/agent/profiles/builder-reasoning.js",
                          "usr/share/agx/agent/profiles/coordination-reasoning.js", "usr/libexec/agx-bluetooth/run",
                          "usr/libexec/agx-sound/run", "etc/pulse/agx-system.pa",

@@ -247,6 +247,10 @@ def start_for_run(run, manifest, role, pane, prompt):
     profile = shlex.quote(str(run / (role + "-profile.md")))
     prompt = f"Read {profile} and follow that ANGI role for this session. {prompt}"
     args = arguments(harness, manifest["harness_models"][role], prompt)
+    if harness == "pi" and manifest.get("mode") == "os":
+        # Each OS swarm has a fresh Pi profile. The shipped role files are all
+        # it needs; a trust dialog in the pane would block the launch prompt.
+        args.insert(0, "--no-approve")
     return herdr(session, "agent", "start", role, "--kind", harness, "--pane", pane, "--timeout", "60000",
                 "--", *args, timeout=65)
 

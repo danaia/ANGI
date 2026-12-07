@@ -83,6 +83,12 @@ export global Theme {
     out property <string> font-sans: "Poppins";
     // Terminal output, paths, logs and code only.
     out property <string> font-mono: "JetBrainsMono Nerd Font";
+    out property <length> text-terminal: 15px;
+    // Advance width of JetBrains Mono's normal cells relative to its em.
+    out property <float> terminal-advance: 0.6;
+    out property <float> terminal-line-height: 1.36;
+    out property <int> terminal-weight-normal: 400;
+    out property <int> terminal-weight-emphasis: 600;
     out property <length> text-display: 56px;
     out property <length> text-numeral: 32px;
     out property <length> text-heading-1: 32px;

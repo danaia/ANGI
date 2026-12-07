@@ -1,4 +1,4 @@
-import { Icon, Theme } from "pebble/pebble.slint";
+import { Badge, Icon, Theme, Tone } from "pebble/pebble.slint";
 
 // The same secondary-button handler serves the top bar and its controls.
 export component HeaderInput inherits TouchArea {
@@ -10,6 +10,9 @@ export component HeaderInput inherits TouchArea {
         root.pointer-moved(x, y);
         if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
             root.context-menu(x, y);
+        }
+        if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+            root.clicked();
         }
     }
 }
@@ -72,6 +75,38 @@ export component BarButton inherits Rectangle {
         mouse-cursor: MouseCursor.pointer;
         pointer-moved(x, y) => { root.pointer-moved(x, y); }
         context-menu(x, y) => { root.context-menu(x, y); }
+        clicked => { root.clicked(); }
+    }
+}
+
+// A status pill in the top bar: the Badge look plus a pointer hit area. A single click on an
+// actionable pill fires clicked(); a double click stays unhandled on purpose so a quick second
+// click of that single click cannot fire a second action behind it.
+export component StatusBadge inherits Rectangle {
+    in property <string> text;
+    in property <Tone> tone: Tone.neutral;
+    in property <bool> dot: false;
+    in property <color> tint: Theme.ink;
+    in property <bool> actionable: false;
+    callback clicked();
+    callback pointer-moved(length, length);
+    accessible-role: AccessibleRole.button;
+    accessible-label: actionable ? root.text + ". Activate to manage its processes" : root.text;
+    accessible-action-default => { if (actionable) { root.clicked(); } }
+    horizontal-stretch: 0;
+    width: content.preferred-width + 20px;
+    content := Badge {
+        x: 0; y: 0;
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        tone: root.tone;
+        dot: root.dot;
+    }
+    hit := HeaderInput {
+        enabled: actionable;
+        mouse-cursor: actionable ? MouseCursor.pointer : MouseCursor.default;
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
         clicked => { root.clicked(); }
     }
 }

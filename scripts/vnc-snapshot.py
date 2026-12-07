@@ -58,7 +58,7 @@ def snapshot(host, port, path):
         kind = read(sock, 1)[0]
         if kind != 0:
             raise ValueError(f"unexpected server message {kind}")
-        _, rectangles = struct.unpack(">xH", read(sock, 3))
+        rectangles, = struct.unpack(">xH", read(sock, 3))
         for _ in range(rectangles):
             x, y, w, h, encoding = struct.unpack(">HHHHi", read(sock, 12))
             if encoding != 0:
@@ -74,7 +74,7 @@ def snapshot(host, port, path):
                     frame[at + 2] = ((pixel >> bsh) & bmax) * 255 // bmax
             covered += w * h
     png(path, width, height, bytes(frame))
-    distinct = len(set(frame[i:i + 3] for i in range(0, len(frame), 3 * 997)))
+    distinct = len(set(bytes(frame[i:i + 3]) for i in range(0, len(frame), 3 * 997)))
     print(f"saved {path} ({width}x{height}); about {distinct} distinct colours sampled")
     sock.close()
 

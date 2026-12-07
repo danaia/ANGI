@@ -11,9 +11,11 @@ import { AgentText } from "agent-controls.slint";
 export global AgentScope {
     in-out property <string> mode: "os";
     in-out property <bool> single-agent;
-    in-out property <int> os-harness;
-    in-out property <int> project-harness;
-    in-out property <int> chat-harness;
+    // Keep the picker indices in agent_swarm::harness and the labels in HarnessSelect aligned.
+    out property <int> default-harness: 1;
+    in-out property <int> os-harness: default-harness;
+    in-out property <int> project-harness: default-harness;
+    in-out property <int> chat-harness: default-harness;
     in-out property <string> project;
     in-out property <string> os-draft;
     in-out property <string> project-draft;

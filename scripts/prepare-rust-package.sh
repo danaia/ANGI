@@ -13,6 +13,8 @@ if [[ ${1:-} == --desktop ]]; then
     install -m 644 "$ROOT/brand/brand-mark-text.svg" "$STAGE/brand/brand-mark-text.svg"
 fi
 "$ROOT/scripts/cargo.sh" vendor --locked --versioned-dirs "${vendor_options[@]}" "$STAGE/vendor" > "$STAGE/.cargo/config.toml.tmp"
+# Vendoring preserves archive modes. Packaged dependency sources must be readable by the build account.
+chmod -R a+rX -- "$STAGE/vendor"
 python3 - "$STAGE" <<'PY'
 from pathlib import Path
 import sys

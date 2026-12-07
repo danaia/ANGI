@@ -284,7 +284,9 @@ SVG on the Pebble Line dark background. To update it after a logo change, run
 Agent Angi's OS tab uses the source checkout at `/var/lib/agx-data/angi-dev`.
 Prepare its Jetson SDK on the workstation from the Yocto build that produced
 the installed image. The SDK contains native ARM64 tools, Rust 1.97.1 and the
-desktop recipe's target sysroot.
+desktop recipe's target sysroot. Native builds run as the desktop account and
+read the root-owned SDK. The image installs `angi-root` on the system
+partition for authorized administrator commands by members of `agx-admin`.
 
 Run `AGX_JETSON_STORAGE=nvme ./scripts/build-yocto.sh agent-sdk` for the NVMe
 target, or use `AGX_JETSON_STORAGE=usb` for the USB target. The command builds

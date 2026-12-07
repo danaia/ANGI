@@ -104,6 +104,8 @@ pub(super) fn install(ui: &AppWindow, attachments: &Rc<Attachments>) -> Timer {
         if !chat.get_busy() && !ui.global::<AgentHistory>().get_loading() {
             set_messages(&chat, Vec::new());
             chat.set_session_id("".into());
+            let scope = ui.global::<AgentScope>();
+            scope.set_chat_harness(scope.get_default_harness());
         }
     });
     let (weak, timer) = (ui.as_weak(), Timer::default());
@@ -134,6 +136,32 @@ pub(super) fn install(ui: &AppWindow, attachments: &Rc<Attachments>) -> Timer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_agent_scopes_start_with_pi_dev() {
+        use slint::platform::{
+            Platform, PlatformError, WindowAdapter,
+            software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
+        };
+
+        struct Headless;
+        impl Platform for Headless {
+            fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+                Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+            }
+        }
+
+        slint::platform::set_platform(Box::new(Headless)).unwrap();
+        let ui = AppWindow::new().unwrap();
+        let scope = ui.global::<AgentScope>();
+        for index in [
+            scope.get_os_harness(),
+            scope.get_project_harness(),
+            scope.get_chat_harness(),
+        ] {
+            assert_eq!(crate::agent_swarm::harness(index), "pi");
+        }
+    }
 
     #[test]
     fn replies_preserve_a_session_id_even_on_an_error() {

@@ -18,7 +18,7 @@ impl App {
                 .snapshot
                 .clone()
                 .unwrap_or_else(|| TerminalView {
-                    font_size: 14.,
+                    font_size: ui.global::<Terminal>().get_default_font_size(),
                     title: "Terminal".into(),
                     status: "Opening shell…".into(),
                     ..Default::default()
@@ -134,6 +134,7 @@ fn snapshot(ui: &AppWindow) -> TerminalView {
         busy: global.get_busy(),
         clipboard: global.get_clipboard(),
         font_size: global.get_font_size(),
+        metrics: global.get_metrics(),
         cursor_col: global.get_cursor_col(),
         cursor_row: global.get_cursor_row(),
         cursor_visible: global.get_cursor_visible(),

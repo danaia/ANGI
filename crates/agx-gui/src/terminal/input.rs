@@ -159,8 +159,7 @@ impl App {
             self.refresh(ui);
         }
         let global = ui.global::<Terminal>();
-        let font = global.get_font_size();
-        let (area, size) = geometry(rect, font, global.get_search_visible());
+        let (area, size) = geometry(rect, &global);
         let local_x = x - rect.x - BORDER;
         let local_y = y - rect.y - HEADER;
         let width = rect.w - 2. * BORDER;
@@ -217,10 +216,10 @@ impl App {
             return true;
         }
         ui.set_cursor(7);
-        let col = ((x - area.x) / (font * 0.6))
+        let col = ((x - area.x) / f32::from(size.cell_width))
             .floor()
             .clamp(0., (size.cols - 1) as f32) as usize;
-        let row = ((y - area.y) / (font * 1.36).ceil())
+        let row = ((y - area.y) / f32::from(size.cell_height))
             .floor()
             .clamp(0., (size.lines - 1) as f32) as i32;
         if kind == 0 && global.get_search_visible() {
@@ -282,7 +281,7 @@ impl App {
         }
         if kind == 0 || (self.terminal.captured && matches!(kind, 1 | 2)) {
             let point = Point::new(Line(row - term.grid().display_offset() as i32), Column(col));
-            let side = if (x - area.x) % (font * 0.6) < font * 0.3 {
+            let side = if (x - area.x) % f32::from(size.cell_width) < f32::from(size.cell_width) / 2. {
                 Side::Left
             } else {
                 Side::Right
@@ -336,16 +335,9 @@ impl App {
             let Some(p) = scene.windows.iter().find(|p| p.kind == self.terminal_kind) else {
                 return true;
             };
-            let (area, size) = geometry(
-                p.rect,
-                ui.global::<Terminal>().get_font_size(),
-                ui.global::<Terminal>().get_search_visible(),
-            );
-            let col = ((self.last.0 - area.x) / (ui.global::<Terminal>().get_font_size() * 0.6))
-                .max(0.) as usize;
-            let row = ((self.last.1 - area.y)
-                / (ui.global::<Terminal>().get_font_size() * 1.36).ceil())
-            .max(0.) as usize;
+            let (area, size) = geometry(p.rect, &ui.global::<Terminal>());
+            let col = ((self.last.0 - area.x) / f32::from(size.cell_width)).max(0.) as usize;
+            let row = ((self.last.1 - area.y) / f32::from(size.cell_height)).max(0.) as usize;
             drop(scene);
             for _ in 0..lines.unsigned_abs().min(20) {
                 self.terminal.mouse_report(

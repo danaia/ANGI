@@ -22,6 +22,8 @@ use std::{
 pub(super) struct Size {
     pub cols: usize,
     pub lines: usize,
+    pub cell_width: u16,
+    pub cell_height: u16,
 }
 impl Dimensions for Size {
     fn total_lines(&self) -> usize {
@@ -35,12 +37,22 @@ impl Dimensions for Size {
     }
 }
 impl Size {
+    #[cfg(test)]
+    pub fn test(cols: usize, lines: usize) -> Self {
+        Self {
+            cols,
+            lines,
+            cell_width: 9,
+            cell_height: 21,
+        }
+    }
+
     pub fn window(self) -> WindowSize {
         WindowSize {
             num_cols: self.cols as u16,
             num_lines: self.lines as u16,
-            cell_width: 9,
-            cell_height: 19,
+            cell_width: self.cell_width,
+            cell_height: self.cell_height,
         }
     }
 }
@@ -131,6 +143,8 @@ pub(super) struct Session {
     worker: Option<JoinHandle<()>>,
     child_handle: OwnedFd,
     child_pid: i32,
+    /// The installed program an installed-program tab runs, for reuse by name (such as `btop`).
+    pub(super) program_path: Option<String>,
     /// Started by `Session::herdr`: counts as a Herdr tab even before `agent` has exec'd into it.
     attaches: bool,
 }
@@ -158,7 +172,9 @@ impl Session {
     }
     /// An installed program (an absolute path) running in its own tab, titled `title`.
     pub fn program(size: Size, path: &str, title: &str) -> io::Result<Self> {
-        Self::start(size, Some((path, vec![], title)), None)
+        let mut session = Self::start(size, Some((path, vec![], title)), None)?;
+        session.program_path = Some(path.into());
+        Ok(session)
     }
     pub fn tui(size: Size) -> io::Result<Self> {
         Self::start(size, Some(("/usr/bin/agx", vec!["tui".into(), "--embedded".into()], "ANGI TUI")), None)
@@ -282,6 +298,7 @@ impl Session {
             worker: Some(worker),
             child_handle,
             child_pid: pid,
+            program_path: None,
             attaches: false,
         })
     }
@@ -354,10 +371,7 @@ mod tests {
         if unsafe { libc::geteuid() } == 0 {
             return;
         }
-        let size = Size {
-            cols: 80,
-            lines: 24,
-        };
+        let size = Size::test(80, 24);
         let shell = Session::start(size, Some(("/bin/sh", vec!["-c".into(), "read -r start; cd /usr; read -r finish".into()], "Directory test")), Some(std::path::PathBuf::from("/tmp"))).unwrap();
         let wait_for = |session: &Session, expected: &str| {
             for _ in 0..100 {
@@ -382,7 +396,7 @@ mod tests {
         if unsafe { libc::geteuid() } == 0 {
             return;
         }
-        let size = Size { cols: 80, lines: 24 };
+        let size = Size::test(80, 24);
         // `exec -a` makes the process look like `herdr --session …`, as after `agent` execs into it.
         let command = |script: &str| Some(("/bin/bash", vec!["-c".into(), script.into()], "Herdr test"));
         let client = Session::start(size, command("exec -a /usr/bin/herdr sleep 30"), None).unwrap();
@@ -411,10 +425,7 @@ mod tests {
         if unsafe { libc::geteuid() } == 0 {
             return;
         }
-        let session = Session::new(Size {
-            cols: 80,
-            lines: 24,
-        })
+        let session = Session::new(Size::test(80, 24))
         .unwrap();
         let handle = session.child_handle.try_clone().unwrap();
         session.write(b"trap '' HUP; read -r ANGI_TEST_BLOCK\r".to_vec());

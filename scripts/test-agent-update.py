@@ -101,6 +101,16 @@ class GuardTests(unittest.TestCase):
             self.assertFalse(state["can_install"])
             self.assertIn("no source record", state["reason"])
 
+    def test_missing_admin_helper_blocks_before_build(self):
+        with Device() as device:
+            device.trusted_baseline()
+            with patch.object(releases, "ROOT", [str(device.gui / "missing-helper")]):
+                state = releases.status()
+                self.assertFalse(state["can_install"])
+                self.assertIn("cannot use /usr/bin/angi-root", state["reason"])
+                with self.assertRaisesRegex(releases.Refused, "cannot use /usr/bin/angi-root"):
+                    releases.install(lambda: self.fail("build ran without an admin helper"))
+
 
 class WorkstationDeployTests(unittest.TestCase):
     def candidate(self, device):

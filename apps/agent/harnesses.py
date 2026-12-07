@@ -80,7 +80,9 @@ def prepare(name, directory, *, chat=False, herdr=False):
     env["PATH"] = os.pathsep.join((str(Path(binary).parent), os.environ.get("PATH", "")))
     if herdr:
         if name == "pi":
-            (directory / "extensions").mkdir(exist_ok=True)
+            extensions = directory / "extensions"
+            extensions.mkdir(exist_ok=True)
+            shutil.copyfile(ASSETS / "profiles/pi-lookup-guard.mjs", extensions / "angi-lookup-guard.js")
         process = subprocess.run(["herdr", "integration", "install", name], env={**os.environ, **env},
                                  capture_output=True, text=True, timeout=10)
         if process.returncode:

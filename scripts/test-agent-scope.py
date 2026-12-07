@@ -223,6 +223,7 @@ class LaunchTests(unittest.TestCase):
                 self.assertEqual((manifest["mode"], manifest["project"], manifest["harness"]), ("os", None, harness))
                 started = [call for call in calls if call[:2] == ("agent", "start")]
                 self.assertEqual([call[4] for call in started], [harness, harness])
+                self.assertTrue(all(("--no-approve" in call) == (harness == "pi") for call in started))
                 profile = next(state.glob("angi-*/builder-profile.md")).read_text()
                 self.assertIn(scope.scope_text(), profile)
 

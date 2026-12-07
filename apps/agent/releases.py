@@ -24,7 +24,7 @@ LINK = Path("/usr/bin/agx-gui")
 LEDGER = GUI_DIR / "ledger.json"
 SOURCE = OS_SOURCE
 # Privileged commands go through the administrator helper, unless already root (a workstation deploy) or in a test sandbox.
-ROOT = [] if os.getuid() == 0 else ["angi-root"]
+ROOT = [] if os.getuid() == 0 else ["/usr/bin/angi-root"]
 COPY = 'cp "$1" "$2.new" && chmod "$3" "$2.new" && mv -f "$2.new" "$2"'
 SWAP = 'ln -sf "$1" "$2.new" && mv -f "$2.new" "$2"'
 
@@ -132,6 +132,9 @@ def guard():
         return (f"This checkout is based on release {base() or 'none'}, but release {current} is installed ({known.get('origin', 'unknown')} build). "
                 f"Installing from here would revert what {current} contains. Do not work around this: "
                 "ask the user to run `make deploy-gui` from the workstation, which syncs the current source into this checkout.")
+    if ROOT and not os.access(ROOT[0], os.X_OK):
+        return ("This account cannot use /usr/bin/angi-root. Ask an ANGI administrator to "
+                "repair the helper before installing a native desktop build.")
     return None
 
 

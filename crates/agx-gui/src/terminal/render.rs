@@ -91,6 +91,7 @@ pub(super) fn row_runs(
     selection: Option<SelectionRange>,
 ) -> Vec<Run> {
     let mut row: Vec<Run> = Vec::new();
+    let mut previous_has_fixed_advance = false;
     for (col, cell) in cells.iter().enumerate() {
         if cell
             .flags
@@ -127,20 +128,28 @@ pub(super) fn row_runs(
             underline: cell.flags.intersects(Flags::ALL_UNDERLINES),
             strike: cell.flags.contains(Flags::STRIKEOUT),
         };
-        let merged = row.last().is_some_and(|last| {
-            last.col + last.cells == run.col
-                && last.fg == run.fg
-                && last.bg == run.bg
-                && last.bold == run.bold
-                && last.italic == run.italic
-                && last.underline == run.underline
-                && last.strike == run.strike
-        });
+        // Shape unusually wide glyphs, combining clusters and icons at their own grid
+        // positions so fallback font advances cannot shift the text that follows.
+        let fixed_advance = run.cells == 1
+            && cell.zerowidth().is_none()
+            && !matches!(character, '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{10fffd}');
+        let merged = fixed_advance
+            && previous_has_fixed_advance
+            && row.last().is_some_and(|last| {
+                last.col + last.cells == run.col
+                    && last.fg == run.fg
+                    && last.bg == run.bg
+                    && last.bold == run.bold
+                    && last.italic == run.italic
+                    && last.underline == run.underline
+                    && last.strike == run.strike
+            });
         if merged {
             row.last_mut().unwrap().cells += run.cells;
         } else {
             row.push(run);
         }
+        previous_has_fixed_advance = fixed_advance;
         let text = &mut row.last_mut().unwrap().text;
         text.push(character);
         if let Some(extra) = cell.zerowidth() {

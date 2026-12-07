@@ -43,8 +43,8 @@ for decisions that require the user. The dialog names the role and project and
 accepts a choice, a written answer, or Skip. Questions are presented in arrival
 order. Swarms started without the desktop use OpenCode's terminal questions.
 
-OS, Project, and Chat offer a Harness menu with OpenCode, Pi (pi.dev), and Hermes.
-OpenCode is the default. Jetson Orin Nano Super, Raspberry Pi 5, Pi 4 and
+Agent Angi defaults to Pi Dev (pi.dev) in OS, Project, and new Chat conversations.
+The harness menu also offers OpenCode and Hermes. Jetson Orin Nano Super, Raspberry Pi 5, Pi 4 and
 Zero 2 W images include Pi and Hermes as system commands. The shared ARM64
 payload includes a private Python runtime and pinned wheels for Hermes.
 Pi and Hermes use the ANGI LM Studio connection. Each conversation keeps its

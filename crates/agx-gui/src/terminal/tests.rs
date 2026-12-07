@@ -14,10 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 fn terminal() -> Term<Proxy> {
-    let size = Size {
-        cols: 80,
-        lines: 24,
-    };
+    let size = Size::test(80, 24);
     Term::new(Config::default(), &size, Proxy::new(size))
 }
 fn feed(term: &mut Term<Proxy>, bytes: &[u8]) {
@@ -32,9 +29,14 @@ fn native_rows_preserve_truecolor_styles_and_wide_unicode() {
     assert_eq!(rows[0][0].text, "RGB");
     assert!(rows[0][0].underline);
     assert_eq!(rows[0][0].fg, slint::Color::from_rgb_u8(12, 34, 56));
-    feed(&mut term, "\r\nA界e\u{301}".as_bytes());
+    feed(&mut term, "\r\nA界e\u{301}\u{e0b0}Z".as_bytes());
     let rows = frame::all_rows(&term);
-    assert!(rows[1][0].text.starts_with("A界e\u{301}"));
+    let runs: Vec<_> = rows[1].iter().take(5)
+        .map(|run| (run.col, run.cells, run.text.trim_end()))
+        .collect();
+    assert_eq!(runs[..4], [(0, 1, "A"), (1, 2, "界"), (3, 1, "e\u{301}"), (4, 1, "\u{e0b0}")]);
+    assert_eq!(runs[4].0, 5);
+    assert_eq!(runs[4].2, "Z");
     assert_eq!(rows[1].iter().map(|r| r.cells).sum::<usize>(), 80);
 }
 #[test]
@@ -60,16 +62,10 @@ fn shell_pty_resizes_and_closing_it_reaps_the_child() {
     if unsafe { libc::geteuid() } == 0 {
         return;
     }
-    let mut session = Session::new(Size {
-        cols: 80,
-        lines: 24,
-    })
+    let mut session = Session::new(Size::test(80, 24))
     .unwrap();
     let start = Instant::now();
-    while !session.resize(Size {
-        cols: 100,
-        lines: 30,
-    }) {
+    while !session.resize(Size::test(100, 30)) {
         assert!(start.elapsed() < Duration::from_secs(5), "PTY remained busy during resize");
         std::thread::sleep(Duration::from_millis(10));
     }

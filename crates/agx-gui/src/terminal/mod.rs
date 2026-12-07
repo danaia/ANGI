@@ -10,7 +10,7 @@ mod tests;
 mod windows;
 use crate::{
     App, AppWindow, Terminal, TerminalRow,
-    wm::{BORDER, HEADER, Rect},
+    wm::{BORDER, Full, HEADER, Kind, Rect},
 };
 use alacritty_terminal::{
     grid::Scroll,
@@ -48,8 +48,9 @@ pub(super) struct State {
     last_focus: bool,
     scroll_fraction: f32,
 }
-fn geometry(rect: Rect, font: f32, search: bool) -> (Rect, Size) {
-    let top = if search { 78. } else { 42. };
+fn geometry(rect: Rect, terminal: &Terminal<'_>) -> (Rect, Size) {
+    let top = if terminal.get_search_visible() { 78. } else { 42. };
+    let metrics = terminal.get_metrics();
     let area = Rect::new(
         rect.x + BORDER + 8.,
         rect.y + HEADER + top,
@@ -59,8 +60,10 @@ fn geometry(rect: Rect, font: f32, search: bool) -> (Rect, Size) {
     (
         area,
         Size {
-            cols: (area.w / (font * 0.6)).floor().clamp(2., 400.) as usize,
-            lines: (area.h / (font * 1.36).ceil()).floor().clamp(1., 160.) as usize,
+            cols: (area.w / metrics.cell_width as f32).floor().clamp(2., 400.) as usize,
+            lines: (area.h / metrics.cell_height as f32).floor().clamp(1., 160.) as usize,
+            cell_width: metrics.cell_width as u16,
+            cell_height: metrics.cell_height as u16,
         },
     )
 }
@@ -141,11 +144,7 @@ impl App {
             self.terminal_action(ui, 0, 0);
         }
         let global = ui.global::<Terminal>();
-        let (_, size) = geometry(
-            placed.rect,
-            global.get_font_size(),
-            global.get_search_visible(),
-        );
+        let (_, size) = geometry(placed.rect, &global);
         if let Some(session) = self.terminal.current()
             && self.hold_terminal_frame(self.terminal_kind, session.size != size)
         {
@@ -261,6 +260,40 @@ impl App {
     pub(crate) fn terminal_open_program(&mut self, ui: &AppWindow, path: String, title: String) {
         self.terminal_launch(ui, |size| Session::program(size, &path, &title));
     }
+    /// Shows a live btop tab, reusing it when one is already running; opens a new tab otherwise.
+    /// The terminal is maximized so a full-screen monitor such as btop has at least 24 rows.
+    pub(crate) fn terminal_open_btop(&mut self, ui: &AppWindow, path: &str) {
+        self.terminal_select(ui, Kind::Terminal);
+        self.desk.open(Kind::Terminal);
+        if self.desk.fullscreen_of() != Some((Kind::Terminal, Full::Maximized)) {
+            self.desk.toggle_fullscreen(Full::Maximized);
+        }
+        self.refresh(ui);
+        // Maximized keeps the header visible; take the whole screen when the grid is too small
+        // for a full-screen monitor such as btop (which wants at least 80x24).
+        let grid = self
+            .view
+            .scene
+            .borrow()
+            .windows
+            .iter()
+            .find(|w| w.kind == Kind::Terminal)
+            .map(|w| geometry(w.rect, &ui.global::<Terminal>()))
+            .map(|(_, size)| size);
+        if grid.is_some_and(|size| size.lines < 24 || size.cols < 80) {
+            self.desk.toggle_fullscreen(Full::Screen);
+            self.refresh(ui);
+        }
+        if let Some(index) = self.terminal.sessions.iter().position(|session| {
+            session.program_path.as_deref() == Some(path)
+                && !session.signals.exited.load(Ordering::Acquire)
+        }) {
+            self.terminal_action(ui, 1, index as i32);
+            self.refresh(ui);
+            return;
+        }
+        self.terminal_open_program(ui, path.into(), "btop".into());
+    }
     pub(crate) fn terminal_open_agent(&mut self, ui: &AppWindow, prompt: String, run: AgentRun) {
         if prompt.trim().is_empty() {
             return;
@@ -290,7 +323,7 @@ impl App {
             .find(|w| w.kind == self.terminal_kind)
             .map(|w| w.rect)
             .unwrap_or(Rect::new(0., 0., 800., 500.));
-        let (_, size) = geometry(rect, global.get_font_size(), global.get_search_visible());
+        let (_, size) = geometry(rect, &global);
         self.terminal.attempted = true;
         match start(size) {
             Ok(session) => {
@@ -325,7 +358,7 @@ impl App {
                     .find(|w| w.kind == self.terminal_kind)
                     .map(|w| w.rect)
                     .unwrap_or(Rect::new(0., 0., 800., 500.));
-                let (_, size) = geometry(rect, global.get_font_size(), global.get_search_visible());
+                let (_, size) = geometry(rect, &global);
                 match if action == 10 {
                     Session::opencode(size)
                 } else {

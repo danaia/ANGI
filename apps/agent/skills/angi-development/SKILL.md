@@ -6,7 +6,7 @@ description: Develop and administer ANGI, including native Rust and Slint builds
 # ANGI development
 
 The user has authorized this workshop to extend ANGI and install applications,
-including changes that need root. Run OpenCode as the desktop account. Use
+including changes that need root. Run the selected harness as the desktop account. Use
 `angi-root COMMAND ARG...` for privileged operations; it grants full root to
 members of `agx-admin`. Quote shell programs explicitly, for example
 `angi-root /bin/sh -c '...functions or redirections...'`. Ordinary builds run
@@ -34,9 +34,11 @@ without root. Apply this capability to the user's requested work.
   `angi-build gui-test` compile/test natively with the installed board SDK. `angi-build env`
   prints the environment script path for custom native builds. Source that
   script before invoking Cargo, cc, c++, make or pkg-config directly.
-- Native SDK: `/var/lib/agx-data/angi-sdk`; its private sysroot matches the
-  running ANGI image. New native libraries need a matching development
-  installation in this sysroot as well as the live runtime.
+- Native SDK: `/var/lib/agx-data/angi-sdk`; the build account uses it as a
+  read-only dependency. Its private sysroot matches the running ANGI image.
+  New libraries need a matching development installation in the sysroot.
+  For an unexpected permission error, report the failing command and path
+  before attempting another build.
 
 ## Coordinate three roles
 

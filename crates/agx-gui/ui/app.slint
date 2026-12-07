@@ -15,7 +15,7 @@ import { Terminal, TerminalRow, TerminalRun, TerminalPanel, TerminalView } from 
 export { Terminal, TerminalRow, TerminalRun, TerminalView }
 import { BrowserPopup } from "browser-popup.slint";
 import { HeaderMenu, HeaderMenuRow } from "header-menu.slint";
-import { BarButton, HeaderClock, HeaderInput, WorkspaceButton } from "header-controls.slint";
+import { BarButton, HeaderClock, HeaderInput, StatusBadge, WorkspaceButton } from "header-controls.slint";
 export { HeaderMenuRow }
 import { DesktopInput } from "desktop-input.slint";
 import { FullscreenActions, FullscreenActionWindow } from "fullscreen-actions.slint";
@@ -309,6 +309,7 @@ export component AppWindow inherits Window {
     callback confirm(bool);
     callback session-action(int);
     callback layout-toggle();
+    callback memory-badge-clicked();
     callback settings-open();
     callback header-menu-dismiss();
     callback header-menu-action(int);
@@ -508,7 +509,13 @@ export component AppWindow inherits Window {
                     HorizontalLayout {
                         spacing: Theme.space-2;
                         Badge { text: "CPU \{Math.round(Sys.cpu-percent)}%"; }
-                        Badge { text: "Memory \{Math.round(Sys.mem-percent)}%"; }
+                        StatusBadge {
+                            height: 24px;
+                            text: "Memory \{Math.round(Sys.mem-percent)}%";
+                            actionable: true;
+                            pointer-moved(x, y) => { root.track-cursor(x, y); }
+                            clicked => { root.memory-badge-clicked(); }
+                        }
                         Badge {
                             text: Sys.primary-ip;
                             tone: Sys.primary-ip == "no network" ? Tone.neutral : Tone.success;

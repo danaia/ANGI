@@ -80,22 +80,12 @@ component AgentWelcome inherits Flickable {
 }
 
 component HarnessSelect inherits Select {
-    width: 52px; height: 32px;
+    width: 2 * Theme.space-12 + Theme.space-10;
+    height: Theme.space-8;
     accessible-label: "Harness";
     open-above: true;
-    model: ["OpenCode", "Pi", "Hermes"];
-    option-icons: [
-        Theme.dark ? @image-url("icons/apps/harness-opencode-dark.svg") : @image-url("icons/apps/harness-opencode-light.svg"),
-        Theme.dark ? @image-url("icons/apps/harness-pi-dark.svg") : @image-url("icons/apps/harness-pi-light.svg"),
-        Theme.dark ? @image-url("icons/apps/harness-hermes-dark.svg") : @image-url("icons/apps/harness-hermes-light.svg"),
-    ];
-    opened => { dwell.dismiss(); }
-    HoverTip {
-        shown: dwell.ready;
-        text: root.current-value;
-        width: 100px; x: 0; y: root.height + Theme.space-2;
-    }
-    dwell := HoverDwell { hovered: root.hovered; }
+    show-selection-mark: false;
+    model: ["OpenCode", "Pi Dev", "Hermes"];
 }
 
 component AgentComposer inherits Rectangle {

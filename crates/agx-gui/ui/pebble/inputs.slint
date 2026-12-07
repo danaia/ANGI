@@ -67,7 +67,7 @@ export component TextField inherits Rectangle {
 // Dropdown. Same callback shape as std ComboBox: `selected(value)` after `current-index` changes.
 export component Select inherits Rectangle {
     in property <[string]> model;
-    in property <[image]> option-icons;
+    in property <bool> show-selection-mark: true;
     in-out property <int> current-index: 0;
     out property <string> current-value: root.model[root.current-index];
     in property <bool> enabled: true;
@@ -80,8 +80,7 @@ export component Select inherits Rectangle {
     forward-focus: keys;
     // Focus taken by a click shows no ring; keyboard focus (Tab, arrows) does.
     private property <bool> pointer-focus: false;
-    private property <bool> icon-only: root.option-icons.length > 0 && root.option-icons.length == root.model.length;
-    private property <length> row-height: root.icon-only ? 36px : Theme.space-10;
+    private property <length> row-height: Theme.space-10;
     private property <int> visible-rows: min(6, root.model.length);
     changed has-focus => { if (!self.has-focus) { root.pointer-focus = false; } }
     function choose(index: int) {
@@ -97,25 +96,21 @@ export component Select inherits Rectangle {
     accessible-value: root.current-value;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.open-menu(); } }
-    min-width: root.icon-only ? 52px : 120px;
+    min-width: 120px;
     height: 40px;
     border-radius: Theme.radius-pill;
     background: root.enabled ? Theme.surface : Theme.surface-muted;
     border-width: Theme.stroke-hair;
     border-color: keys.has-focus ? Theme.ink : touch.has-hover ? Theme.line-strong : Theme.line;
     opacity: root.enabled ? 1 : 0.55;
-    if !root.icon-only: Text {
+    Text {
         x: Theme.space-5; width: parent.width - 52px; height: parent.height;
         text: root.current-value; color: Theme.ink; font-size: Theme.text-body;
         vertical-alignment: center; overflow: elide;
     }
-    if root.icon-only: Image {
-        x: Theme.space-2; y: (parent.height - self.height) / 2; width: 20px; height: 20px;
-        source: root.option-icons[root.current-index]; image-fit: contain;
-    }
     Icon {
-        source: Icons.chevron-down; x: parent.width - (root.icon-only ? 20px : 34px);
-        y: (parent.height - self.height) / 2; width: root.icon-only ? 12px : 16px; height: self.width;
+        source: Icons.chevron-down; x: parent.width - 34px;
+        y: (parent.height - self.height) / 2; width: 16px; height: self.width;
     }
     // Underneath the touch areas: a focus layer on top would take the first click and the control would need two.
     keys := FocusScope {
@@ -159,16 +154,17 @@ export component Select inherits Rectangle {
                     height: root.row-height;
                     border-radius: Theme.radius-xs;
                     background: row.has-hover ? Theme.surface-hover
-                        : root.icon-only && i == root.current-index ? Theme.surface-muted : transparent;
+                        : !root.show-selection-mark && i == root.current-index ? Theme.surface-muted : transparent;
                     accessible-role: list-item;
                     accessible-label: item;
                     accessible-action-default => { root.choose(i); popup.close(); }
-                    if root.icon-only: Image {
-                        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                        width: 20px; height: 20px; source: root.option-icons[i]; image-fit: contain;
+                    Text {
+                        x: Theme.space-3;
+                        width: parent.width - (root.show-selection-mark ? 48px : 2 * Theme.space-3);
+                        height: parent.height; text: item; color: Theme.ink;
+                        font-size: Theme.text-body; vertical-alignment: center; overflow: elide;
                     }
-                    if !root.icon-only: Text { x: Theme.space-3; width: parent.width - 48px; height: parent.height; text: item; color: Theme.ink; font-size: Theme.text-body; vertical-alignment: center; overflow: elide; }
-                    if !root.icon-only && i == root.current-index: Icon { source: Icons.check; color: Theme.ink; x: parent.width - 30px; y: (parent.height - self.height) / 2; width: 16px; height: 16px; }
+                    if root.show-selection-mark && i == root.current-index: Icon { source: Icons.check; color: Theme.ink; x: parent.width - 30px; y: (parent.height - self.height) / 2; width: 16px; height: 16px; }
                     row := TouchArea {
                         mouse-cursor: MouseCursor.pointer;
                         clicked => { root.choose(i); popup.close(); }

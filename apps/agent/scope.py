@@ -55,10 +55,13 @@ def describe(project):
 OS_SCOPE = """Scope: the ANGI operating system.
 Work only on the operating system of this device: its source in {source}, packages, services,
 desktop and system configuration. Do not create or modify unrelated projects or the user's personal
-files. Use angi-build for native builds. Install desktop (agx-gui) changes only with angi-update: it
-builds, records the release and refuses to replace a newer release with older source. The user has
-authorized administrator access through angi-root for other operating-system work; use it when an
-installation needs root, but never to install, link or copy a desktop release yourself."""
+files. Use {source} as the working directory and run angi-build as the signed-in account.
+Treat /var/lib/agx-data/angi-sdk as a read-only build dependency and use the existing ANGI Cargo
+cache on the data volume. If a build hits a permission error, report the exact command and path
+to the orchestrator and end the turn so the environment can be repaired.
+Use /usr/bin/angi-root for an authorized system operation that needs administrator access.
+Use angi-update to install desktop (agx-gui) changes. It builds, records the release and
+refuses to replace a newer release with older source."""
 
 OS_DESIGN = """For user-facing ANGI changes, follow Pebble Line when planning, implementing and
 reviewing the work. Read docs/design-system.md in the ANGI checkout and

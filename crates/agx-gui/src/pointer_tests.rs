@@ -87,10 +87,11 @@ fn session_button_opens_dropdown_and_mouse_selects_tui() {
         for _ in 0..11 { terminals.run(&ui, Cmd::Open(Kind::Terminal)); }
         assert_eq!(terminals.desk.scene().windows.len(), 16);
         assert_ne!(terminals.desk.focused(), Some(first));
-        assert_eq!(ui.global::<Terminal>().get_font_size(), 14.);
+        let default_font = ui.global::<Terminal>().get_default_font_size();
+        assert_eq!(ui.global::<Terminal>().get_font_size(), default_font);
         terminals.terminal_select(&ui, first);
         assert_eq!(ui.global::<Terminal>().get_font_size(), 19.);
-        ui.global::<Terminal>().set_font_size(14.);
+        ui.global::<Terminal>().set_font_size(default_font);
     }
     let settings_app = Rc::new(RefCell::new(App::new()));
     ui.set_wins(ModelRc::from(settings_app.borrow().view.windows.clone()));

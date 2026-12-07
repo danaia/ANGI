@@ -3,7 +3,8 @@ import { Theme } from "data.slint";
 import { TextField, Icons, Icon } from "pebble/pebble.slint";
 export struct TerminalRun { col: int, cells: int, text: string, fg: color, bg: color, bold: bool, italic: bool, underline: bool, strike: bool }
 export struct TerminalRow { runs: [TerminalRun] }
-export struct TerminalView { rows: [TerminalRow], tabs: [string], active-tab: int, title: string, status: string, error: string, busy: bool, clipboard: string, font-size: float, cursor-col: int, cursor-row: int, cursor-visible: bool, focused: bool, search-visible: bool, query: string, copy-serial: int, paste-serial: int, search-serial: int }
+export struct TerminalMetrics { cell-width: int, cell-height: int, tracking: float }
+export struct TerminalView { rows: [TerminalRow], tabs: [string], active-tab: int, title: string, status: string, error: string, busy: bool, clipboard: string, font-size: float, metrics: TerminalMetrics, cursor-col: int, cursor-row: int, cursor-visible: bool, focused: bool, search-visible: bool, query: string, copy-serial: int, paste-serial: int, search-serial: int }
 export global Terminal {
     in-out property <[TerminalView]> windows;
     in-out property <[TerminalRow]> rows;
@@ -14,7 +15,16 @@ export global Terminal {
     in-out property <string> error;
     in-out property <bool> busy;
     in-out property <string> clipboard;
-    in-out property <float> font-size: 14;
+    out property <float> default-font-size: Theme.text-terminal / 1px;
+    in-out property <float> font-size: default-font-size;
+    property <float> glyph-advance: font-size * Theme.terminal-advance;
+    // Ignore floating-point noise when the font already has an integral advance.
+    property <int> grid-advance: ceil(glyph-advance - 0.001);
+    out property <TerminalMetrics> metrics: {
+        cell-width: grid-advance,
+        cell-height: ceil(font-size * Theme.terminal-line-height),
+        tracking: grid-advance - glyph-advance,
+    };
     in-out property <int> cursor-col;
     in-out property <int> cursor-row;
     in-out property <bool> cursor-visible;
@@ -48,8 +58,8 @@ export component TerminalPanel inherits Rectangle {
     in property <bool> active;
     in property <int> window-id;
     in property <TerminalView> view: Terminal.windows[root.window-id];
-    property <length> cw: root.view.font-size * 0.6px;
-    property <length> ch: ceil(root.view.font-size * 1.36) * 1px;
+    property <length> cw: root.view.metrics.cell-width * 1px;
+    property <length> ch: root.view.metrics.cell-height * 1px;
     property <int> copy-request: root.view.copy-serial;
     property <int> paste-request: root.view.paste-serial;
     changed copy-request => { if (root.active) { clipboard.select-all(); clipboard.copy(); } }
@@ -98,7 +108,16 @@ export component TerminalPanel inherits Rectangle {
             for run in row.runs: Rectangle {
                 x: run.col * root.cw; width: run.cells * root.cw; height: root.ch;
                 background: run.bg;
-                Text { text: run.text; color: run.fg; font-family: Theme.font-mono; font-size: root.view.font-size * 1px; font-weight: run.bold ? 700 : 400; font-italic: run.italic; vertical-alignment: center; }
+                Text {
+                    text: run.text;
+                    color: run.fg;
+                    font-family: Theme.font-mono;
+                    font-size: root.view.font-size * 1px;
+                    font-weight: run.bold ? Theme.terminal-weight-emphasis : Theme.terminal-weight-normal;
+                    font-italic: run.italic;
+                    letter-spacing: root.view.metrics.tracking * 1px;
+                    vertical-alignment: center;
+                }
                 if run.underline: Rectangle { y: parent.height - 2px; height: 1px; width: parent.width; background: run.fg; }
                 if run.strike: Rectangle { y: parent.height / 2; height: 1px; width: parent.width; background: run.fg; }
             }

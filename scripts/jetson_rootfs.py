@@ -46,6 +46,7 @@ def verify(image):
     programs = (
         "/usr/bin/agx",
         "/usr/bin/agx-gui",
+        "/usr/bin/angi-root",
         "/usr/bin/pi",
         "/usr/libexec/agx-harnesses/hermes/python/bin/python3.12",
         "/usr/bin/kmscube",
@@ -69,6 +70,12 @@ def verify(image):
         header = read_file(image, resolve_file(image, path), 20)
         if len(header) != 20 or header[:6] != b"\x7fELF\x02\x01" or header[18:20] != b"\xb7\0":
             raise ValueError(f"expected a packed ARM64 ELF file at {path}")
+    admin = re.search(rb"^agx-admin:[^:\n]*:([0-9]+):", read_file(image, "/etc/group"), re.MULTILINE)
+    helper = stat(image, "/usr/bin/angi-root")
+    if (admin is None or b"Type: regular" not in helper or not re.search(rb"\bMode:\s+0*4750\b", helper)
+            or not re.search(rb"\bUser:\s+0\s+Group:\s+" + admin[1] + rb"\b", helper)):
+        raise ValueError("angi-root must be a root-owned setuid executable for agx-admin")
+
     required = (
         "/boot/extlinux/extlinux.conf",
         "/etc/pulse/agx-system-udev.pa",
@@ -81,6 +88,8 @@ def verify(image):
         "/usr/libexec/agx-agent/acceptance_plan.py",
         "/usr/libexec/agx-agent/compaction_memory.py",
         "/usr/share/agx/agent/profiles/compaction-memory.js",
+        "/usr/share/agx/agent/profiles/pi-lookup-guard.mjs",
+        "/usr/libexec/agx-agent/pi_lookup_guard.py",
         "/usr/share/agx/agent/profiles/builder-reasoning.js",
         "/usr/share/agx/agent/profiles/coordination-reasoning.js",
     )

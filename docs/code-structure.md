@@ -234,6 +234,8 @@ Agent Angi’s workspace welcome and prompt live in `ui/agent.slint`; `runtime.r
 
 `ui/swarm-question.slint` owns the desktop question dialog. `swarm_question.rs` relays requests and replies through a persistent agent subprocess off the UI thread. `apps/agent/swarm_questions.py` pairs replies with live OpenCode requests in per-run state.
 
+`apps/agent/harnesses.py` configures the optional Pi and Hermes runtimes against the selected ANGI LM Studio endpoint. `session.py` records the harness for each Herdr workspace and starts its roles. `chat_alternate.py` stores Pi and Hermes transcripts for desktop Chat history.
+
 `terminal/windows.rs` owns independent terminal window contexts and per-window UI snapshots. The window manager assigns each added terminal a stable identity; workspace 3 seeds one full-height left terminal and two stacked right terminals. Terminal sessions, tabs, search and input state remain local to each window.
 
 The window catalogue in `wm.rs` remains cohesive: dynamic terminal identities extend its existing model role. Terminal lifecycle and UI snapshots are kept in `terminal/windows.rs`; `ui/app.slint` only hosts the per-window terminal view.

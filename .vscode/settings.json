@@ -1,0 +1,15 @@
+{
+    "C_Cpp.intelliSenseEngine": "disabled",
+    "C_Cpp.files.exclude": {
+        ".cache": true,
+        "output": true,
+        "output-*": true,
+        "**/target": true
+    },
+    "python.analysis.exclude": [
+        ".cache",
+        "output",
+        "output-*",
+        "**/target"
+    ]
+}

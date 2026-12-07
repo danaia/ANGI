@@ -100,23 +100,23 @@ impl EventListener for Proxy {
 /// bubble view, `agent_chat.rs`.)
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum AgentRun {
-    Os { single: bool },
+    Os { single: bool, harness: &'static str },
     /// A folder the agent runtime validates.
     Project { folder: String, single: bool, harness: &'static str },
 }
 /// Command line for Agent Angi: the operating system by default, or `--project DIR`.
 pub(super) fn agent_arguments(prompt: String, run: AgentRun) -> Vec<String> {
     let mut arguments = vec!["angi".into(), "--prompt".into(), prompt];
-    let single = match run {
-        AgentRun::Os { single } => single,
+    let (single, harness) = match run {
+        AgentRun::Os { single, harness } => (single, harness),
         AgentRun::Project { folder, single, harness } => {
-            if harness != "opencode" {
-                arguments.splice(..0, ["--harness".into(), harness.into()]);
-            }
             arguments.extend(["--project".into(), folder]);
-            single
+            (single, harness)
         }
     };
+    if harness != "opencode" {
+        arguments.splice(..0, ["--harness".into(), harness.into()]);
+    }
     if single {
         arguments.push("--single".into());
     }

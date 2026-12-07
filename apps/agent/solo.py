@@ -27,10 +27,15 @@ def config(project, memory, *, legacy=False):
     return session.opencode_config({agent: profile})
 
 
-def prepare(state, project, brief="", *, legacy=False):
+def work_directory(project):
     workdir = project if project is not None else OS_SOURCE
     if project is None and not (workdir / "Cargo.toml").is_file():
         raise RuntimeError("Native source checkout is missing. Install the ANGI development SDK first.")
+    return workdir
+
+
+def prepare(state, project, brief="", *, legacy=False):
+    workdir = work_directory(project)
     session.prepare_provider()
     session.install_skills()
     memory = graph_recall.prompt_text(state, "os" if project is None else "project", brief, project, shell=True)
@@ -43,24 +48,24 @@ def launch(state, brief, project=None):
     import harnesses
 
     project = validate_project(project) if project is not None else None
-    harness = harnesses.selected() if project is not None else "opencode"
+    harness = harnesses.selected()
+    mode = "os" if project is None else "project"
     run = state / ("angi-single-" + time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}")
     if harness == "opencode":
         workdir = prepare(state, project, brief)
         command = ["opencode", "--agent", AGENT, "--prompt", brief]
     else:
-        workdir = project
+        workdir = work_directory(project)
         env, models = harnesses.prepare(harness, run / harness)
         os.environ.update(env)
         os.chdir(workdir)
         session.install_skills()
-        memory = graph_recall.prompt_text(state, "project", brief, project, shell=True)
+        memory = graph_recall.prompt_text(state, mode, brief, project, shell=True)
         profile = json.loads(config(project, memory))["agent"][AGENT]["prompt"]
         command = [
             harness, *harnesses.arguments(harness, models["single"], f"{profile}\n\nUser brief\n{brief}")
         ]
     run.mkdir(mode=0o700, exist_ok=harness != "opencode")
-    mode = "os" if project is None else "project"
     folder = str(project) if project is not None else None
     manifest = {"mode": mode, "project": folder, "solo": True, "brief": brief}
     if harness != "opencode":
@@ -97,6 +102,7 @@ def resume(state):
     harness = json.loads((run / "run.json").read_text()).get("harness", "opencode")
     if harness != "opencode":
         from harnesses import prepare as prepare_harness
+        workdir = work_directory(project)
         env, _ = prepare_harness(harness, run / harness)
         os.environ.update(env, AGX_SWARM_RUN=str(run), AGX_SWARM_ROLE=SINGLE_ROLE)
         os.chdir(workdir)

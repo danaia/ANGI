@@ -166,7 +166,10 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
                     },
                     // Chat is the bubble view's own send; it never opens a terminal.
                     "chat" => return,
-                    _ => terminal::AgentRun::Os { single },
+                    _ => terminal::AgentRun::Os {
+                        single,
+                        harness: crate::agent_swarm::harness(scope.get_os_harness()),
+                    },
                 };
                 // Files attached in the composer go to the agent as paths in the brief.
                 let (files, _) = staged.take_for_send(&ui);

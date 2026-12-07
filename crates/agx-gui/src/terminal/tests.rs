@@ -95,7 +95,7 @@ fn shell_pty_resizes_and_closing_it_reaps_the_child() {
 #[test]
 fn agent_arguments_select_the_operating_system_or_a_project_folder() {
     assert_eq!(
-        agent_arguments("make it".into(), AgentRun::Os { single: false }),
+        agent_arguments("make it".into(), AgentRun::Os { single: false, harness: "opencode" }),
         ["angi", "--prompt", "make it"]
     );
     assert_eq!(
@@ -104,16 +104,20 @@ fn agent_arguments_select_the_operating_system_or_a_project_folder() {
     );
     // A brief that looks like a flag stays one argument, so it can never choose the folder or the mode.
     assert_eq!(
-        agent_arguments("--project /etc".into(), AgentRun::Os { single: false }),
+        agent_arguments("--project /etc".into(), AgentRun::Os { single: false, harness: "opencode" }),
         ["angi", "--prompt", "--project /etc"]
     );
     assert_eq!(
-        agent_arguments("--chat".into(), AgentRun::Os { single: false }),
+        agent_arguments("--chat".into(), AgentRun::Os { single: false, harness: "opencode" }),
         ["angi", "--prompt", "--chat"]
     );
     assert_eq!(
-        agent_arguments("make it".into(), AgentRun::Os { single: true }),
+        agent_arguments("make it".into(), AgentRun::Os { single: true, harness: "opencode" }),
         ["angi", "--prompt", "make it", "--single"]
+    );
+    assert_eq!(
+        agent_arguments("make it".into(), AgentRun::Os { single: true, harness: "pi" }),
+        ["--harness", "pi", "angi", "--prompt", "make it", "--single"]
     );
     assert_eq!(
         agent_arguments("make it".into(), AgentRun::Project { folder: "/home/dana/shop".into(), single: true, harness: "opencode" }),

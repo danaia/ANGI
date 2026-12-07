@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/agent"))
 import chat
+import harnesses
 import main
 import models
 import scope
@@ -117,6 +118,13 @@ class PromptTests(unittest.TestCase):
         self.assertIn(str(scope.OS_SOURCE), text)
         self.assertIn("angi-root", text)
 
+    def test_os_scope_names_the_pebble_line_sources_for_desktop_and_web(self):
+        text = scope.scope_text()
+        for reference in ("Pebble Line", "docs/design-system.md", "angi-design/SKILL.md",
+                          "brand/pebble-line/tokens.json", "crates/agx-gui/ui/pebble/tokens.slint",
+                          "crates/agx-gui/ui/pebble/pebble.slint", "brand/pebble-line/tokens.css"):
+            self.assertIn(reference, text)
+
     def test_project_runs_name_the_folder_and_withhold_system_access(self):
         text = scope.scope_text(Path("/home/dana/shop"))
         self.assertIn("/home/dana/shop", text)
@@ -129,9 +137,10 @@ class PromptTests(unittest.TestCase):
             project_run = json.loads(session.role_config(Path("/home/dana/shop")))["agent"]
         for role in models.ROLES:
             self.assertTrue(os_run[f"angi-{role}"]["prompt"].startswith(f"ROLE {role}"))
-            self.assertIn("Scope: the ANGI operating system", os_run[f"angi-{role}"]["prompt"])
+            self.assertIn(scope.scope_text(), os_run[f"angi-{role}"]["prompt"])
             self.assertIn("Scope: the user's project at /home/dana/shop", project_run[f"angi-{role}"]["prompt"])
             self.assertNotIn("operating system.\nWork only", project_run[f"angi-{role}"]["prompt"])
+
     def test_overlay_questions_are_enabled_only_when_the_desktop_is_listening(self):
         with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {"XDG_STATE_HOME": temporary}), self.profiles(temporary):
             state = Path(temporary) / "angi-swarm"
@@ -154,7 +163,7 @@ class PromptTests(unittest.TestCase):
 
 
 class LaunchTests(unittest.TestCase):
-    def launch(self, box, project=None):
+    def launch(self, box, project=None, harness="opencode"):
         calls = []
         def herdr(session_name, *arguments, **_):
             calls.append(arguments)
@@ -170,12 +179,14 @@ class LaunchTests(unittest.TestCase):
         for role in models.ROLES:
             (profiles / f"{role}.md").write_text(role)
         (box.source / "Cargo.toml").write_text("")
-        environment = {"HERDR_CONFIG_PATH": str(Path(box.directory.name) / "herdr.toml"), "XDG_CONFIG_HOME": box.directory.name, "XDG_STATE_HOME": box.directory.name, "TMPDIR": box.directory.name}
+        environment = {"HERDR_CONFIG_PATH": str(Path(box.directory.name) / "herdr.toml"), "XDG_CONFIG_HOME": box.directory.name,
+                       "XDG_STATE_HOME": box.directory.name, "TMPDIR": box.directory.name, "AGX_AGENT_HARNESS": harness}
         with patch.dict(os.environ, environment), patch.object(session, "ASSETS", Path(box.directory.name)), patch.object(session, "herdr", side_effect=herdr), \
+                patch.object(harnesses, "prepare", return_value=({}, dict.fromkeys(models.ROLES, "mock"))), \
                 patch.object(session, "configure"), patch.object(session, "start_server"), patch.object(session, "ensure_dispatcher"), patch.object(session.os, "execvp"):
             session.launch(state, "build it", project)
             manifest = json.loads(next(state.glob("angi-*/run.json")).read_text())
-            config = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"])
+            config = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"]) if harness == "opencode" else None
         return calls, manifest, config, state
 
     def directories(self, calls):
@@ -203,6 +214,45 @@ class LaunchTests(unittest.TestCase):
             self.assertEqual((manifest["mode"], manifest["project"]), ("project", str(box.home / "shop")))
             self.assertIn("Project: shop", next(arguments for arguments in calls if arguments[:2] == ("workspace", "create")))
             self.assertIn("Scope: the user's project", config["agent"]["angi-orchestrator"]["prompt"])
+
+    def test_os_swarm_preserves_its_scope_with_alternate_harnesses(self):
+        for harness in ("pi", "hermes"):
+            with self.subTest(harness=harness), Sandbox() as box:
+                calls, manifest, _, state = self.launch(box, harness=harness)
+                self.assertEqual(set(self.directories(calls)), {str(box.source)})
+                self.assertEqual((manifest["mode"], manifest["project"], manifest["harness"]), ("os", None, harness))
+                started = [call for call in calls if call[:2] == ("agent", "start")]
+                self.assertEqual([call[4] for call in started], [harness, harness])
+                profile = next(state.glob("angi-*/builder-profile.md")).read_text()
+                self.assertIn(scope.scope_text(), profile)
+
+    def test_single_os_starts_and_resumes_with_the_saved_harness(self):
+        for harness in ("pi", "hermes"):
+            with self.subTest(harness=harness), Sandbox() as box:
+                root = Path(box.directory.name)
+                state = root / "angi-swarm"
+                state.mkdir()
+                (box.source / "Cargo.toml").touch()
+                assets = Path(__file__).resolve().parents[1] / "apps/agent"
+
+                def prepare(name, directory):
+                    directory.mkdir(parents=True, exist_ok=True)
+                    return {}, {"single": "mock"}
+
+                with patch.dict(os.environ, {"XDG_STATE_HOME": str(root), "XDG_CONFIG_HOME": str(root),
+                                             "AGX_AGENT_HARNESS": harness}), \
+                        patch.object(session, "ASSETS", assets), patch.object(solo, "OS_SOURCE", box.source), \
+                        patch.object(session, "install_skills"), patch.object(harnesses, "prepare", side_effect=prepare), \
+                        patch.object(solo.os, "chdir") as chdir, patch.object(solo.os, "execvp") as execvp:
+                    solo.launch(state, "review this")
+                    self.assertEqual(execvp.call_args.args[0], harness)
+                    self.assertIn(scope.scope_text(), execvp.call_args.args[1][-1])
+                    manifest = json.loads(next(state.glob("angi-single-*/run.json")).read_text())
+                    self.assertEqual((manifest["mode"], manifest["project"], manifest["harness"]), ("os", None, harness))
+                    os.environ["AGX_AGENT_HARNESS"] = "opencode"
+                    solo.resume(state)
+                    self.assertEqual(execvp.call_args.args[0], harness)
+                    self.assertTrue(all(call.args == (box.source,) for call in chdir.call_args_list))
 
     def test_launch_refuses_a_folder_that_fails_validation_before_starting_anything(self):
         with Sandbox() as box:

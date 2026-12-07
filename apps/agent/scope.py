@@ -60,6 +60,14 @@ builds, records the release and refuses to replace a newer release with older so
 authorized administrator access through angi-root for other operating-system work; use it when an
 installation needs root, but never to install, link or copy a desktop release yourself."""
 
+OS_DESIGN = """For user-facing ANGI changes, follow Pebble Line when planning, implementing and
+reviewing the work. Read docs/design-system.md in the ANGI checkout and
+/usr/share/agx/agent/skills/angi-design/SKILL.md before changing an interface.
+The design token source is brand/pebble-line/tokens.json. For Slint, use Theme tokens from
+crates/agx-gui/ui/pebble/tokens.slint and the shared components in
+crates/agx-gui/ui/pebble/pebble.slint. For ANGI web surfaces, use brand/pebble-line/tokens.css
+and the components in brand/pebble-line/web/. Verify affected screens in light and dark themes."""
+
 PROJECT_SCOPE = """Scope: the user's project at {project}.
 Work only inside that folder: read, create, edit, build and run things there, and keep the run's
 files (code, tests, notes) in it. Do not modify the ANGI operating system, its source checkout at
@@ -79,7 +87,7 @@ asks to change an existing file. Keep shell, administrator and system work in th
 
 def scope_text(project=None):
     if project is None:
-        return OS_SCOPE.format(source=OS_SOURCE)
+        return OS_SCOPE.format(source=OS_SOURCE) + "\n\n" + OS_DESIGN
     return PROJECT_SCOPE.format(project=project, source=OS_SOURCE)
 
 

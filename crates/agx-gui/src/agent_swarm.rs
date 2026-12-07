@@ -83,7 +83,19 @@ fn processes() -> Vec<(i32, Part)> {
         .filter_map(|(pid, entry)| {
             let bytes = std::fs::read(entry.path().join("cmdline")).ok()?;
             let command = String::from_utf8_lossy(&bytes);
-            classify(&arguments(&command)).map(|part| (pid, part))
+            let args = arguments(&command);
+            let part = classify(&args).or_else(|| {
+                if !args.iter().take(2).any(|arg| matches!(arg.rsplit('/').next(), Some("pi" | "hermes"))) {
+                    return None;
+                }
+                let env = std::fs::read(entry.path().join("environ")).ok()?;
+                let run = env.split(|byte| *byte == 0).any(|var| var.starts_with(b"AGX_SWARM_RUN="));
+                let role = env.split(|byte| *byte == 0).any(|var| {
+                    matches!(var, b"AGX_SWARM_ROLE=orchestrator" | b"AGX_SWARM_ROLE=builder" | b"AGX_SWARM_ROLE=tester")
+                });
+                (run && role).then_some(Part::Agent)
+            })?;
+            Some((pid, part))
         })
         .collect()
 }

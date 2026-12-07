@@ -79,6 +79,13 @@ component AgentWelcome inherits Flickable {
     }
 }
 
+component HarnessSelect inherits Select {
+    width: 144px; height: 36px;
+    accessible-label: "Harness";
+    open-above: true;
+    model: ["OpenCode", "Pi", "Hermes"];
+}
+
 component AgentComposer inherits Rectangle {
     in-out property <string> draft;
     in property <bool> active;
@@ -132,22 +139,18 @@ component AgentComposer inherits Rectangle {
         if AgentChat.attach-notice != "": AgentText {
             text: AgentChat.attach-notice; color: Theme.danger; font-size: Theme.text-small; wrap: word-wrap;
         }
-        if AgentScope.mode != "os": HorizontalLayout {
+        HorizontalLayout {
             spacing: Theme.space-2;
             Hint { text: "Harness"; vertical-alignment: center; }
-            if !root.chatting: Select {
-                width: 144px; height: 36px;
-                accessible-label: "Harness";
-                open-above: true;
-                model: ["OpenCode", "Pi", "Hermes"];
+            if AgentScope.mode == "os": HarnessSelect {
+                current-index <=> AgentScope.os-harness;
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            if AgentScope.mode == "project": HarnessSelect {
                 current-index <=> AgentScope.project-harness;
                 pointer-moved(x, y) => { root.pointer-moved(x, y); }
             }
-            if root.chatting: Select {
-                width: 144px; height: 36px;
-                accessible-label: "Harness";
-                open-above: true;
-                model: ["OpenCode", "Pi", "Hermes"];
+            if root.chatting: HarnessSelect {
                 current-index <=> AgentScope.chat-harness;
                 enabled: !AgentChat.busy && AgentChat.session-id == "";
                 pointer-moved(x, y) => { root.pointer-moved(x, y); }

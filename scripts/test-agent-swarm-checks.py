@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -39,6 +40,23 @@ class VerifiedBuild(unittest.TestCase):
     def build_preview(self):
         source = "from pathlib import Path; Path('dist').mkdir(exist_ok=True); Path('dist/index.html').write_text('Queue')"
         self.assertEqual(self.command("builder", "build", ["--preview", "dist", "--expect", "Queue"], source), 0)
+
+    def test_project_check_timeout_records_failure_and_stops_children(self):
+        marker = self.root / "survived"
+        source = (
+            "from pathlib import Path; import subprocess, sys, time; "
+            "Path('started').touch(); "
+            "subprocess.Popen([sys.executable, '-c', "
+            "'import time; from pathlib import Path; time.sleep(.6); Path(\"survived\").touch()']); "
+            "time.sleep(10)"
+        )
+        with patch("swarm_checks.PROJECT_CHECK_TIMEOUT", .4):
+            self.assertEqual(self.command("builder", "build", source=source), 124)
+        self.assertTrue((self.root / "started").exists())
+        result = load(self.run / "builder-build.json")
+        self.assertIn("timed out", result["error"])
+        time.sleep(.4)
+        self.assertFalse(marker.exists())
 
     def submit(self):
         self.assertEqual(self.command("tester", "test"), 0)

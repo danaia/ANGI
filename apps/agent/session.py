@@ -171,7 +171,7 @@ def launch(state, brief, project=None):
     else:
         workdir = validate_project(project)
         label = f"Project: {workdir.name}"
-    harness = harnesses.selected() if project is not None else "opencode"
+    harness = harnesses.selected()
     plan = read_plan(workdir if project is not None else None)
     if harness == "opencode":
         prepare_provider()
@@ -319,7 +319,6 @@ def status():
     manifest = json.loads((run / "run.json").read_text())
     from swarm_checks import load, project, revision
 
-    result = herdr(manifest["session"], "agent", "list")
     report = load(run / "report.json")
     browser = load(run / "browser-result.json")
     build = load(run / "builder-build.json")
@@ -329,7 +328,14 @@ def status():
         outcome = "verification_blocked"
     else:
         outcome = "awaiting_verification"
-    print(json.dumps({**result, "harness": manifest.get("harness", "opencode"), "run_status": outcome}, indent=2))
+    try:
+        result = herdr(manifest["session"], "agent", "list", timeout=3)
+        session_open = True
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        result = {"type": "agent_list", "agents": []}
+        session_open = False
+    print(json.dumps({**result, "harness": manifest.get("harness", "opencode"),
+                      "run_status": outcome, "session_open": session_open}, indent=2))
 
 
 def ensure_dispatcher(run):

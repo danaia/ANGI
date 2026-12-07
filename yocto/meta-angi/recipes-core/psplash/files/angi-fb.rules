@@ -1,0 +1,2 @@
+# Jetson replaces the firmware framebuffer with NVIDIA's framebuffer during boot.
+ACTION=="add", SUBSYSTEM=="graphics", KERNEL=="fb0", ATTR{name}=="nvidia-drmdrmfb", TAG+="systemd", ENV{SYSTEMD_WANTS}+="psplash-start@fb0.service"

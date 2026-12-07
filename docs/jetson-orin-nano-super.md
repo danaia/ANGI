@@ -66,6 +66,16 @@ unverified. [NVIDIA firmware prerequisites](https://docs.nvidia.com/jetson/orin-
 
 [NVIDIA Force Recovery procedure](https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/setup_bsp.html#force-recovery-mode) · [OE4T recovery flashing](https://oe4t.github.io/wrynose/Flashing.html#the-initrd-based-flashing-process)
 
+### Install to the internal NVMe
+
+Build and verify the `AGX_JETSON_STORAGE=nvme` bundle. Identify the NVMe by
+model, serial and capacity from the currently running system and obtain erase
+approval for that drive. With compatible QSPI firmware already installed, enter
+Force Recovery, unpack the verified bundle into a private directory and use its
+`initrd-flash --external-only --erase-nvme` command. Keep the USB installation
+available for recovery. After writing, verify the new installation boots with
+`/dev/nvme0n1p1` as its root filesystem.
+
 ## Write and verify USB storage on the workstation
 
 Host-side media preparation and writing can run with the Jetson powered off.
@@ -256,6 +266,35 @@ For an application or service update, keep a copy of the installed files, replac
 the affected files on the running root filesystem, restart the affected service,
 and verify the new behavior. After reinstalling ANGI or changing its host key,
 verify the new fingerprint on nano before updating the workstation pin.
+
+### Boot logo
+
+The ANGI image uses PSplash to show the Bug from `brand/brand-bug.svg` when
+NVIDIA's framebuffer becomes available. The screen holds the logo until the
+graphical sign-in starts. Linux displays fewer messages on the monitor and
+the journal and serial console keep the boot diagnostics. The firmware screen
+before Linux starts is controlled by Jetson UEFI.
+
+The splash PNG in the PSplash recipe is a 192-pixel-wide rasterization of the
+SVG on the Pebble Line dark background. To update it after a logo change, run
+`rsvg-convert --width 192 --background-color '#141414' brand/brand-bug.svg -o yocto/meta-angi/recipes-core/psplash/files/psplash-angi.png`.
+
+### Native development SDK
+
+Agent Angi's OS tab uses the source checkout at `/var/lib/agx-data/angi-dev`.
+Prepare its Jetson SDK on the workstation from the Yocto build that produced
+the installed image. The SDK contains native ARM64 tools, Rust 1.97.1 and the
+desktop recipe's target sysroot.
+
+Run `AGX_JETSON_STORAGE=nvme ./scripts/build-yocto.sh agent-sdk` for the NVMe
+target, or use `AGX_JETSON_STORAGE=usb` for the USB target. The command builds
+the tooling and assembles the SDK in that target's `agent-sdk` directory.
+Install the prepared directory as
+`/var/lib/agx-data/angi-sdk`, root-owned, and place the matching Git checkout at
+`/var/lib/agx-data/angi-dev`, owned by the desktop account. Keep the build cache
+on the same volume. Run `angi-build cli` and `angi-build gui-test` as that
+account to verify the native build path. Record the installed desktop's source
+before promoting a locally built desktop with the guarded updater.
 
 ## First hardware checks
 

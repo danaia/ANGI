@@ -274,6 +274,33 @@ def iterate(state, feedback):
     print(f"Queued review feedback {identifier} for the ANGI orchestrator in {run.name}.")
 
 
+def chat_project_swarm(state, project=None):
+    """Find the live project swarm targeted by desktop Chat."""
+    try:
+        current = selected(state)
+    except FileNotFoundError:
+        current = None
+    candidates = [current] if current else []
+    if project:
+        candidates.extend(sorted((path.parent for path in state.glob("angi-*/run.json")
+                                  if path.parent != current), reverse=True))
+        project = str(Path(project).resolve())
+    for run in candidates:
+        try:
+            manifest = json.loads((run / "run.json").read_text())
+            folder = manifest.get("project")
+            if not folder or manifest.get("solo") or (project and folder != project):
+                continue
+            pane = manifest["panes"]["orchestrator"]
+            live = herdr(manifest["session"], "agent", "list", timeout=3)
+        except (RuntimeError, OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+            continue
+        if not any(agent["pane_id"] == pane for agent in live["agents"]):
+            raise RuntimeError(f"The swarm for {Path(folder).name} has no active orchestrator.")
+        return run, Path(folder).name
+    return None
+
+
 def live_runs(state):
     """Runs whose Herdr server is still up, newest first. Closing a terminal tab does not stop its swarm."""
     runs = []

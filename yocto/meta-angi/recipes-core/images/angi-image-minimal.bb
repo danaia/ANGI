@@ -9,7 +9,7 @@ IMAGE_INSTALL = " \
     packagegroup-core-boot packagegroup-base-extended \
     tegra-libraries-eglcore tegra-libraries-glescore tegra-libraries-gbm-backend \
     tegra-libraries-cuda cuda-cudart \
-    ca-certificates dropbear iproute2 libdrm-tests systemd-networkd \
+    ca-certificates dropbear iproute2 libdrm-tests systemd-networkd psplash \
     agx-runtime agx-desktop agx-web agx-sound agx-cliamp agx-agent agx-tailscale kmscube weston \
 "
 

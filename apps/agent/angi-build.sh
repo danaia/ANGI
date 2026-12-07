@@ -3,11 +3,14 @@ set -euo pipefail
 # A build must never starve the desktop it runs beside: run at the lowest priority and leave one core free.
 if [[ -z ${ANGI_BUILD_NICE:-} ]]; then
     export ANGI_BUILD_NICE=1
-    exec nice -n 19 "$0" "$@"
+    if command -v nice >/dev/null; then
+        exec nice -n 19 "$0" "$@"
+    fi
+    exec /usr/bin/python3 -I -c 'import os, sys; os.nice(19); os.execv(sys.argv[1], sys.argv[1:])' "$0" "$@"
 fi
 source /usr/share/agx/agent/sdk-env.sh
 cores=$(nproc 2>/dev/null || echo 2)
-export CARGO_BUILD_JOBS=$(( cores > 1 ? cores - 1 : 1 ))
+export CARGO_BUILD_JOBS=${AGX_NATIVE_SDK_JOBS:-$(( cores > 1 ? cores - 1 : 1 ))}
 umask 077
 build_store=${CARGO_HOME%/cargo}
 mkdir -m700 -- "$build_store" 2>/dev/null || true

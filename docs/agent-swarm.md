@@ -133,7 +133,13 @@ additional escalation until that check passes or reports a different failure.
 
 The runner marks each passing revision **Ready for human review** in History
 and opens the verified web bundle in ANGI Web when a desktop is available.
-Give feedback in the orchestrator pane or run
+To refine a live project swarm, send a message from Agent Angi's Chat tab.
+Chat queues the request for that project's existing orchestrator and confirms
+which project received it. The selected Chat folder takes priority over the
+Project tab's folder. With neither set, Chat uses the current Project swarm.
+Without a matching live project swarm, Chat runs a normal conversation.
+
+You can also give feedback in the orchestrator pane or run
 `agent iterate 'Describe the next change'` from a terminal. The command targets
 the swarm for that pane, or the most recently started swarm from a regular
 terminal. It queues feedback for the same orchestrator, which sends the

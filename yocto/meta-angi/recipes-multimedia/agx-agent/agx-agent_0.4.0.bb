@@ -20,6 +20,7 @@ RDEPENDS:${PN} = "agx-whisper bash ca-certificates git python3-modules python3-w
 do_install() {
     agent="${S}/apps/agent"
     install -Dm0755 "$agent/agent.sh" "${D}${bindir}/agent"
+    install -Dm0755 "$agent/angi-build.sh" "${D}${bindir}/angi-build"
     install -Dm0755 "$agent/angi-update.sh" "${D}${bindir}/angi-update"
     install -Dm0755 "${S}/apps/opencode/launch.sh" "${D}${bindir}/opencode"
     install -Dm0755 "${S}/opencode" "${D}${libexecdir}/opencode/opencode"

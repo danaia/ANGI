@@ -7,7 +7,7 @@ import { AgentProviders } from "agent-providers.slint";
 import { AgentScope, ModeSwitch, ScopeTip } from "agent-scope.slint";
 import { HoverDwell, HoverTip } from "hover-tip.slint";
 import { AgentKnowledge } from "agent-knowledge.slint";
-import { Hint, Icons, Select } from "pebble/pebble.slint";
+import { Icons, Select } from "pebble/pebble.slint";
 import { AngiBug } from "agent-bug.slint";
 import { AgentVoice, VoiceAlert, VoiceBar } from "agent-voice.slint";
 import { VoiceSetup } from "agent-voice-setup.slint";
@@ -80,10 +80,22 @@ component AgentWelcome inherits Flickable {
 }
 
 component HarnessSelect inherits Select {
-    width: 144px; height: 36px;
+    width: 52px; height: 32px;
     accessible-label: "Harness";
     open-above: true;
     model: ["OpenCode", "Pi", "Hermes"];
+    option-icons: [
+        Theme.dark ? @image-url("icons/apps/harness-opencode-dark.svg") : @image-url("icons/apps/harness-opencode-light.svg"),
+        Theme.dark ? @image-url("icons/apps/harness-pi-dark.svg") : @image-url("icons/apps/harness-pi-light.svg"),
+        Theme.dark ? @image-url("icons/apps/harness-hermes-dark.svg") : @image-url("icons/apps/harness-hermes-light.svg"),
+    ];
+    opened => { dwell.dismiss(); }
+    HoverTip {
+        shown: dwell.ready;
+        text: root.current-value;
+        width: 100px; x: 0; y: root.height + Theme.space-2;
+    }
+    dwell := HoverDwell { hovered: root.hovered; }
 }
 
 component AgentComposer inherits Rectangle {
@@ -141,7 +153,7 @@ component AgentComposer inherits Rectangle {
         }
         HorizontalLayout {
             spacing: Theme.space-2;
-            Hint { text: "Harness"; vertical-alignment: center; }
+            z: 1;
             if AgentScope.mode == "os": HarnessSelect {
                 current-index <=> AgentScope.os-harness;
                 pointer-moved(x, y) => { root.pointer-moved(x, y); }

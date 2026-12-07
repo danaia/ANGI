@@ -124,6 +124,22 @@ def turn(state, message, new=False, timeout=300, folder=None, session_id=None, a
 
     The desktop continues a particular conversation by ID. The CLI also accepts the legacy continuation flag.
     """
+    # The desktop always passes its Project selection for previews, even when
+    # empty. An explicitly selected Chat folder takes priority over that hint.
+    if (desktop_project := os.environ.get("AGX_CHAT_PREVIEW_PROJECT")) is not None:
+        from messaging import enqueue
+
+        try:
+            target = session.chat_project_swarm(state, folder or desktop_project)
+            if target:
+                run, name = target
+                files = attachment_files(state, list(attachments))
+                if files:
+                    message += "\n\nAttached files:\n" + "\n".join(f"- {file}" for file in files)
+                enqueue(run, "user", "orchestrator", message)
+                return {"text": f"Queued your request for the current swarm on {name}."}
+        except (OSError, RuntimeError, ValueError) as error:
+            return {"error": str(error)}
     from harnesses import selected
     harness = selected()
     if harness != "opencode":

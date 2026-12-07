@@ -5,6 +5,7 @@ Requires=agx-runtime.service
 Conflicts=getty@tty1.service
 
 [Service]
+ExecStartPre=-/usr/bin/psplash-write QUIT
 ExecStart=/usr/bin/agx-gui --login
 Restart=always
 RestartSec=2

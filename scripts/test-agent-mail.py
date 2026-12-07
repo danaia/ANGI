@@ -14,6 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/agent"))
 from messaging import current_run, database, enqueue, inbox
 from session import attach, deliver_pending, iterate, live_runs
+import chat
 
 
 class MailTests(unittest.TestCase):
@@ -126,6 +127,33 @@ class MailTests(unittest.TestCase):
             with database(run) as connection:
                 self.assertEqual(connection.execute("SELECT sender,recipient,delivered FROM mail").fetchall(),
                                  [("user", "orchestrator", 1)])
+
+    def test_desktop_chat_refines_the_live_project_without_another_agent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary)
+            older, current = state / "angi-older", state / "angi-current"
+            for run, project in ((older, "Other"), (current, "Project")):
+                run.mkdir()
+                (run / "run.json").write_text(json.dumps({
+                    "session": run.name, "project": str(state / project),
+                    "panes": {"orchestrator": "w1:p1"},
+                }))
+            (state / "current").write_text(current.name)
+            live = {"agents": [{"pane_id": "w1:p1", "state": "idle"}]}
+            with patch.dict(os.environ, {"AGX_CHAT_PREVIEW_PROJECT": ""}), \
+                    patch("chat.prepare", side_effect=AssertionError("started a separate Chat model")), \
+                    patch("session.herdr", return_value=live) as api:
+                self.assertEqual(chat.turn(state, "Refine the layout.", session_id="ses_existing"),
+                                 {"text": "Queued your request for the current swarm on Project."})
+                api.assert_called_once_with(current.name, "agent", "list", timeout=3)
+                api.reset_mock()
+                reply = chat.turn(state, "Update the notes.", folder=str(state / "Other"))
+                self.assertIn("swarm on Other", reply["text"])
+                api.assert_called_once_with(older.name, "agent", "list", timeout=3)
+            for run, expected in ((current, "Refine the layout."), (older, "Update the notes.")):
+                with database(run) as connection:
+                    self.assertEqual(connection.execute("SELECT sender, recipient, body FROM mail").fetchall(),
+                                     [("user", "orchestrator", expected)])
 
     def test_concurrent_peer_messages_survive_reopen(self):
         with tempfile.TemporaryDirectory() as temporary:

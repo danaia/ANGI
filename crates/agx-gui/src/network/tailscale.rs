@@ -1,3 +1,4 @@
+use crate::{keymap::Cmd, wm::Kind};
 use serde_json::Value;
 use std::process::Command;
 
@@ -89,6 +90,7 @@ pub(super) fn install(
                         .filter(|url| url.starts_with("https://login.tailscale.com/"))
                         && let Ok(mut app) = app.try_borrow_mut()
                     {
+                        app.run(&ui, Cmd::Open(Kind::Web));
                         app.browser_open(&ui, url);
                     }
                 }

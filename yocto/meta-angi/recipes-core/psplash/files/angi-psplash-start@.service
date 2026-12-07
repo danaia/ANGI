@@ -1,0 +1,12 @@
+[Unit]
+Description=ANGI boot logo on %I
+DefaultDependencies=no
+ConditionKernelCommandLine=quiet
+After=dev-%i.device
+Before=agx-desktop.service
+RequiresMountsFor=/run
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/psplash --no-console-switch
+TimeoutStartSec=3

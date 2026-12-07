@@ -4,8 +4,8 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 BOARD=${BOARD:-orin-nano-super}
 ACTION=${1:-build}
 case "$ACTION" in
-    prepare|configure|dependencies|build|reference|check) ;;
-    *) echo "Usage: $0 {prepare|configure|dependencies|build|reference|check}" >&2; exit 2 ;;
+    prepare|configure|dependencies|build|reference|check|agent-sdk) ;;
+    *) echo "Usage: $0 {prepare|configure|dependencies|build|reference|check|agent-sdk}" >&2; exit 2 ;;
 esac
 if [[ "$BOARD" != orin-nano-super || $(uname -m) != x86_64 || $(id -u) == 0 ]]; then
     echo 'The Orin Nano Super build requires an unprivileged x86-64 Linux host.' >&2
@@ -114,6 +114,11 @@ fi
 case "$ACTION" in
     configure) bitbake -p ;;
     dependencies) bitbake -g "$recipe" ;;
+    agent-sdk)
+        bitbake agx-desktop gcc binutils pkgconf
+        "$ROOT/scripts/prepare-jetson-agent-sdk.sh" "$builddir" "$builddir/agent-sdk"
+        printf 'Jetson native agent SDK: %s/agent-sdk\n' "$builddir"
+        ;;
     build|reference)
         # Finish independent work after a recipe fails so a retry can reuse it.
         bitbake -k "$recipe"

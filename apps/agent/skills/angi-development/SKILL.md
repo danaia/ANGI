@@ -1,9 +1,9 @@
 ---
 name: angi-development
-description: Develop and administer ANGI on its Raspberry Pi, including native Rust and Slint builds, desktop apps, Buildroot packages, services, and privileged installation.
+description: Develop and administer ANGI, including native Rust and Slint builds, desktop apps, device packages, services, and privileged installation.
 ---
 
-# ANGI development on the Pi
+# ANGI development
 
 The user has authorized this workshop to extend ANGI and install applications,
 including changes that need root. Run OpenCode as the desktop account. Use
@@ -14,8 +14,7 @@ without root. Apply this capability to the user's requested work.
 
 ## Find the system
 
-- When running on the Pi, operate locally; do not run workstation connection
-  setup or SSH back into this device. For workstation-side access, Claude and
+- Operate locally on the development device. For workstation-side Pi access, Claude and
   Codex share `.agents/skills/angi-pi-ethernet/SKILL.md` and
   `docs/pi-ethernet.md` in the source checkout. Direct RJ45 Ethernet uses Pi
   `10.78.0.2/24` on `eth0` and workstation `10.78.0.1/24`; `10.77.0.2` is the
@@ -25,13 +24,14 @@ without root. Apply this capability to the user's requested work.
   `docs/code-structure.md` before editing source.
 - Public name: ANGI. Keep `agx`, `AGX_*`, crate names and system paths as
   technical identifiers.
-- This is a minimal Buildroot system, with a custom Rust init; use neither
-  `apt` nor `systemctl`. Inspect existing supervisor configuration and docs.
+- On Buildroot, inspect the Rust supervisor configuration and use its service
+  commands. On Jetson, inspect systemd units and use
+  `docs/jetson-orin-nano-super.md` for the Yocto target and recovery workflow.
 - NVMe is `/var/lib/agx-data`, mounted `nosuid,nodev`. Keep source, packages,
   compiler, build output, caches and application data there. The small root
   filesystem and boot partition are needed for recovery.
 - `angi-build cli`, `angi-build gui`, `angi-build test`, and
-  `angi-build gui-test` compile/test natively on the Pi. `angi-build env`
+  `angi-build gui-test` compile/test natively with the installed board SDK. `angi-build env`
   prints the environment script path for custom native builds. Source that
   script before invoking Cargo, cc, c++, make or pkg-config directly.
 - Native SDK: `/var/lib/agx-data/angi-sdk`; its private sysroot matches the
@@ -64,10 +64,9 @@ race installation or source edits.
 Build outputs live in the account's private NVMe Cargo target directory. The
 GUI is a standalone Cargo workspace; root workspace tests do not cover it.
 `angi-build gui-test` uses the LinuxKMS configuration and headless unit tests.
-For image/kernel changes, read `scripts/build.sh` and the board defconfig;
-the checked-in image configuration currently uses a workstation cross SDK.
-It needs a native-host Buildroot toolchain configuration before an image can
-be rebuilt on the Pi. Do not claim an image was rebuilt from a GUI-only build.
+For image/kernel changes, read `scripts/build.sh` and the board configuration.
+Use the workstation image builder for that board. Report the exact packages
+or binaries that were built and the checks that ran.
 
 For the desktop (`agx-gui`), install only with `angi-update gui` (see the angi-gui skill): it
 refuses to replace a newer release with older source. Do not link or copy desktop releases yourself.

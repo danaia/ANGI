@@ -110,7 +110,7 @@ export component TerminalPanel inherits Rectangle {
         }
         if root.view.busy && root.view.error == "": Rectangle {
             background: Theme.terminal-ground;
-            Text { text: "Starting OpenCode…"; color: Theme.terminal-ink-muted; font-size: 16px; horizontal-alignment: center; vertical-alignment: center; }
+            Text { text: "Starting..."; color: Theme.terminal-ink-muted; font-size: 16px; horizontal-alignment: center; vertical-alignment: center; }
         }
         if root.view.error != "": Text { text: root.view.error; color: Theme.danger; wrap: word-wrap; }
     }

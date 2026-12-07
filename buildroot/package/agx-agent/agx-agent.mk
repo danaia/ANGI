@@ -12,6 +12,14 @@ AGX_AGENT_LICENSE_FILES = LICENSE monaco/LICENSE monaco/ThirdPartyNotices.txt
 AGX_AGENT_DEPENDENCIES = agx-opencode python3 python-websocket-client
 AGX_AGENT_ASSETS = $(BR2_EXTERNAL_AGX_PATH)/../apps/agent
 
+ifeq ($(BR2_PACKAGE_AGX_AGENT_HARNESSES),y)
+define AGX_AGENT_INSTALL_HARNESSES
+	bash $(AGX_AGENT_ASSETS)/../../scripts/prepare-agent-harnesses.sh $(@D)/agx-harnesses-arm64.tar.gz
+	tar --no-same-owner -xzf $(@D)/agx-harnesses-arm64.tar.gz -C $(TARGET_DIR)
+endef
+AGX_AGENT_POST_INSTALL_TARGET_HOOKS += AGX_AGENT_INSTALL_HARNESSES
+endif
+
 define AGX_AGENT_EXTRACT_CMDS
 	cp $(AGX_AGENT_DL_DIR)/$(AGX_AGENT_SOURCE) $(@D)/herdr
 	cp $(AGX_AGENT_ASSETS)/LICENSE.herdr $(@D)/LICENSE

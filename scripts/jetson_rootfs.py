@@ -46,6 +46,8 @@ def verify(image):
     programs = (
         "/usr/bin/agx",
         "/usr/bin/agx-gui",
+        "/usr/bin/pi",
+        "/usr/libexec/agx-harnesses/hermes/python/bin/python3.12",
         "/usr/bin/kmscube",
         "/usr/bin/pactl",
         "/usr/bin/weston",
@@ -72,6 +74,8 @@ def verify(image):
         "/etc/pulse/agx-system-udev.pa",
         "/usr/share/glvnd/egl_vendor.d/10-nvidia.json",
         "/usr/share/agx/wayland/weston.ini",
+        "/usr/bin/hermes",
+        "/usr/libexec/agx-harnesses/hermes/hermes",
         "/usr/libexec/agx-agent/swarm_checks.py",
         "/usr/libexec/agx-agent/browser_smoke.py",
         "/usr/libexec/agx-agent/acceptance_plan.py",

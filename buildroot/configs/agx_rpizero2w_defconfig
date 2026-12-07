@@ -96,7 +96,9 @@ BR2_PACKAGE_OPENSSH_KEY_UTILS=y
 
 # Agent runtime uses the system card when a separate data volume is unavailable.
 BR2_PACKAGE_AGX_AGENT=y
+BR2_PACKAGE_AGX_AGENT_HARNESSES=y
 BR2_STRIP_EXCLUDE_FILES="opencode"
+BR2_STRIP_EXCLUDE_DIRS="usr/libexec/agx-harnesses"
 BR2_GENERATE_LOCALE="C.UTF-8"
 BR2_ENABLE_LOCALE_WHITELIST="C C.utf8 en_US"
 

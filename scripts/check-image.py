@@ -258,6 +258,7 @@ def check(images, expected_board=None):
                          "usr/share/agx/agent/profiles/coordination-reasoning.js", "usr/libexec/agx-bluetooth/run",
                          "usr/libexec/agx-sound/run", "etc/pulse/agx-system.pa",
                          *("lib/firmware/brcm/" + name for name in firmware)))
+    packed_files.extend(("usr/bin/hermes", "usr/libexec/agx-harnesses/hermes/hermes"))
     generic_defaults = set()
     if generic:
         generic_defaults = {"etc/agx/network.json", "etc/agx/wpa_supplicant.conf",
@@ -297,6 +298,11 @@ def check(images, expected_board=None):
     require('AGX_GUI_VNC=on' in (target / 'etc/agx/gui.env').read_text().splitlines(),
             f'{label} must enable loopback VNC')
     require((target / 'usr/bin/open').readlink() == Path('agx-gui'), 'Missing desktop open command')
+    pi_link = "../libexec/agx-harnesses/pi/pi"
+    require((target / "usr/bin/pi").readlink() == Path(pi_link), "Missing Pi harness command")
+    packed_pi = subprocess.check_output(
+        [str(debugfs), "-R", "stat /usr/bin/pi", str(images / "rootfs.ext4")], stderr=subprocess.DEVNULL)
+    require(f'Fast link dest: "{pi_link}"'.encode() in packed_pi, "Missing packed Pi harness command")
     browser_binaries = () if zero else (
         'usr/lib/gbm/dri_gbm.so', 'usr/libexec/agx-web', 'usr/libexec/agx-web-smoke',
         'usr/libexec/wpe-webkit-2.0/WPEWebProcess',
@@ -305,6 +311,7 @@ def check(images, expected_board=None):
     require(re.fullmatch(r"python3\.\d+", str(python)), "Missing versioned Python executable")
     check_arm64_files(target, read_packed, (
         'usr/bin/agx-gui', 'usr/libexec/opencode/opencode', 'usr/bin/herdr', f'usr/bin/{python}',
+        'usr/libexec/agx-harnesses/pi/pi', 'usr/libexec/agx-harnesses/hermes/python/bin/python3.12',
         'usr/sbin/agx-bluetoothd', 'usr/libexec/bluetooth/bluetoothd', 'usr/bin/dbus-daemon',
         'usr/bin/aplay', 'usr/bin/pulseaudio',
         'usr/lib/pulseaudio/modules/module-bluetooth-discover.so', *browser_binaries,

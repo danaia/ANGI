@@ -44,10 +44,12 @@ accepts a choice, a written answer, or Skip. Questions are presented in arrival
 order. Swarms started without the desktop use OpenCode's terminal questions.
 
 OS, Project, and Chat offer a Harness menu with OpenCode, Pi (pi.dev), and Hermes.
-OpenCode is the default. Pi and Hermes use the ANGI LM Studio connection and
-must be installed for the desktop account. Each conversation keeps its starting
-harness. Pi and Hermes Chat runs use text only. Use OpenCode for Chat attachments
-and scoped file tools.
+OpenCode is the default. Jetson Orin Nano Super, Raspberry Pi 5, Pi 4 and
+Zero 2 W images include Pi and Hermes as system commands. The shared ARM64
+payload includes a private Python runtime and pinned wheels for Hermes.
+Pi and Hermes use the ANGI LM Studio connection. Each conversation keeps its
+starting harness. Pi and Hermes Chat runs use text only. Use OpenCode for Chat
+attachments and scoped file tools.
 
 All three harnesses use the same OS instructions in single-agent and swarm
 runs. For user-facing changes, those instructions point agents to the

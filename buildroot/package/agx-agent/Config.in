@@ -16,3 +16,9 @@ config BR2_PACKAGE_AGX_AGENT
 	help
 	  Herdr with three OpenCode roles, a build-brief TUI and admin helper.
 	  Native development SDK and source are provisioned separately on NVMe.
+
+config BR2_PACKAGE_AGX_AGENT_HARNESSES
+	bool "Bundle Pi and Hermes with Agent Angi"
+	depends on BR2_PACKAGE_AGX_AGENT && BR2_aarch64
+	help
+	  Install the ARM64 Pi and Hermes runtimes for the Agent Angi harness picker.

@@ -109,6 +109,9 @@ if [[ "$recipe" == angi-image-minimal ]]; then
     tar --sort=name --mtime=@0 --owner=0 --group=0 --exclude=tests \
         -C "$ROOT/apps/web" -cf - . | zstd -q -f -o generated/agx-web-source.tar.zst.tmp
     mv -f -- generated/agx-web-source.tar.zst.tmp generated/agx-web-source.tar.zst
+    if [[ "$ACTION" == build || "$ACTION" == dependencies ]]; then
+        "$ROOT/scripts/prepare-agent-harnesses.sh" "$builddir/generated/agx-harnesses-arm64.tar.gz"
+    fi
 fi
 
 case "$ACTION" in
@@ -132,7 +135,8 @@ case "$ACTION" in
                 git -C "$bsp" submodule status
                 if [[ "$recipe" == angi-image-minimal ]]; then
                     git -C "$security" rev-parse HEAD
-                    sha256sum -- "$builddir/generated/agx-source.tar.zst" "$builddir/generated/agx-web-source.tar.zst"
+                    sha256sum -- "$builddir/generated/agx-source.tar.zst" "$builddir/generated/agx-web-source.tar.zst" \
+                        "$builddir/generated/agx-harnesses-arm64.tar.gz"
                 fi
             } > "$bundle.revisions"
         )

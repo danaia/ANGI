@@ -26,6 +26,8 @@ The Jetson build dispatches from `scripts/build.sh` to `scripts/build-yocto.sh`.
 and packaging for the shared Cargo workspaces. Its `agx-whisper` recipe builds
 the local speech executable for `agx-agent`. Voice model downloads belong to
 the desktop account. Existing boards use Buildroot.
+Both image builders use `scripts/prepare-agent-harnesses.sh` to assemble the
+pinned ARM64 Pi and Hermes runtimes for Jetson and Raspberry Pi.
 See the [Jetson development guide](jetson-orin-nano-super.md).
 
 `agx-core/src/graphics.rs` reads DRM inventory and optional Tegra telemetry.

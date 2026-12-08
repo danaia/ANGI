@@ -1,0 +1,13 @@
+[Unit]
+Description=Load the native app sandbox policies
+After=sys-kernel-security.mount apparmor.service
+Before=agx-desktop.service
+ConditionPathExists=/sys/kernel/security/apparmor/.replace
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/apparmor_parser --replace /etc/apparmor.d/angi-chromium
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

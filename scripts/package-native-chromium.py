@@ -83,7 +83,8 @@ def package(build, chromium, supplemental, version, destination):
                 bundle.add(source / name, arcname=name)
             for name, library in sorted(libraries.items()):
                 bundle.add(library, arcname=f'lib/{name}')
-            bundle.add(stage / 'gschemas.compiled', arcname='share/glib-2.0/schemas/gschemas.compiled')
+            if (stage / 'gschemas.compiled').is_file():
+                bundle.add(stage / 'gschemas.compiled', arcname='share/glib-2.0/schemas/gschemas.compiled')
             for tree in (chromium, supplemental):
                 for license_file in sorted((tree / 'usr/share/doc').glob('*/copyright')):
                     bundle.add(license_file.resolve(), arcname=f'licenses/{license_file.parent.name}/copyright')

@@ -117,7 +117,7 @@ def install(app, store, report, get=None, opener=None, pause=time.sleep):
                 digest = app_fetch.download(upstream, asset, report.download, opener, pause,
                                             hosts=app_native.MICROSOFT_HOSTS, publisher='Microsoft')
             elif native:
-                report.phase('downloading', f'Copying the Buildroot package for {app.name}…')
+                report.phase('downloading', f'Copying the native package for {app.name}…')
                 digest = app_native.copy_package(native.archive, asset, release.size)
             else:
                 report.phase('downloading', f'Downloading {app.name} {report.shown}…')
@@ -218,6 +218,9 @@ def listing(store=None, check=False):
                      'latest': newer, 'update': version_label(newer, key, name) if newer and newer != item['tag'] else ''}
     if tailscale := app_tailscale.installed():
         apps['tailscale'] = tailscale
+    if app_platform.steam_installed():
+        apps['steam'] = {'tag': 'Beta', 'version': 'Beta', 'installed_at': 0,
+                         'bins': ['steam'], 'latest': '', 'update': ''}
     unavailable = {app.id: reason for app in app_catalog.load().values()
                    if (reason := app_platform.unavailable(app))}
     return {'format': 'angi-apps-list-v1', 'bin': str(store.bin), 'apps': apps,
@@ -246,6 +249,8 @@ def main(args, store=None, stream=None):
     store = store or Store()
     report = Report(app, stream, json_events=progress)
     try:
+        if app.id == 'steam':
+            raise AppError('Steam Beta is managed outside the ANGI app installer.')
         if args[1] != 'remove':
             if reason := app_platform.unavailable(app):
                 raise AppError(reason)

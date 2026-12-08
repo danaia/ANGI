@@ -1,0 +1,14 @@
+abi <abi/4.0>,
+
+# Only the system-owned Chromium executable can create its renderer sandbox.
+profile angi-chromium /usr/libexec/agx-chromium/chromium flags=(unconfined) {
+  userns,
+}
+
+profile angi-vscode /usr/libexec/agx-vscode/VSCode-linux-arm64/code flags=(unconfined) {
+  userns,
+}
+
+profile angi-steam /usr/bin/steam flags=(unconfined) {
+  userns,
+}

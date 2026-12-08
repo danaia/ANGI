@@ -28,6 +28,10 @@ def runtime_files(usr):
         for path in (usr / directory).rglob('*.so'):
             if path.parent.name != 'platforms' or path.name.startswith('libqwayland'):
                 yield path.relative_to(usr).as_posix(), path
+    # The PulseAudio plug-ins depend on a VLC helper installed beside the
+    # plugin directory. Put its SONAME in the bundle's library search path.
+    if (pulse := usr / 'lib/vlc/libvlc_pulse.so.0').is_file():
+        yield 'lib/libvlc_pulse.so.0', pulse
     for path in (usr / 'share/vlc').rglob('*'):
         if path.is_file():
             yield path.relative_to(usr).as_posix(), path
@@ -49,6 +53,8 @@ def pack(build, destination):
     video_plugins = {'libwl_shm_plugin.so', 'libxdg_shell_plugin.so'}
     if not video_plugins <= {Path(path).name for path in files}:
         raise SystemExit('The Buildroot output is missing the VLC Wayland video output plugin.')
+    qt_plugin, = (path for name, path in files.items() if name.endswith('/libqt_plugin.so'))
+    shm_plugin, = (path for name, path in files.items() if name.endswith('/libwl_shm_plugin.so'))
 
     identity = dict(line.split('=', 1) for line in
                     (build / 'target/etc/os-release').read_text().splitlines() if '=' in line)
@@ -57,6 +63,11 @@ def pack(build, destination):
         stage = Path(directory)
         archive = stage / 'vlc.tar.gz'
         with tarfile.open(archive, 'w:gz') as bundle:
+            if (b'ANGI Wayland embedded video\0' in qt_plugin.read_bytes()
+                    and b'angi-wayland-embedded\0' in shm_plugin.read_bytes()):
+                embedded = stage / 'angi-wayland-embedded'
+                embedded.touch()
+                bundle.add(embedded, arcname='share/vlc/angi-wayland-embedded')
             for relative, source in sorted(files.items()):
                 real = source.resolve(strict=True)
                 if relative == 'vlc' or relative.startswith('lib/'):

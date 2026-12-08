@@ -30,6 +30,12 @@ fn session_button_opens_dropdown_and_mouse_selects_tui() {
     let selected = Rc::new(RefCell::new(Vec::new()));
     let result = selected.clone();
     ui.on_session_action(move |index| result.borrow_mut().push(index));
+    let layout_clicks = Rc::new(std::cell::Cell::new(0));
+    let count = layout_clicks.clone();
+    ui.on_layout_toggle(move || count.set(count.get() + 1));
+    let memory_clicks = Rc::new(std::cell::Cell::new(0));
+    let count = memory_clicks.clone();
+    ui.on_memory_badge_clicked(move || count.set(count.get() + 1));
     let render = || {
         window.draw_if_needed(|renderer| {
             renderer.render(&mut vec![slint::Rgb8Pixel::default(); 1280 * 720], 1280);
@@ -47,6 +53,10 @@ fn session_button_opens_dropdown_and_mouse_selects_tui() {
         });
     };
     render();
+    click(254.0, 34.0);
+    click(1080.0, 34.0);
+    assert_eq!(layout_clicks.get(), 1, "one click switches layout once");
+    assert_eq!(memory_clicks.get(), 1, "one click opens the memory monitor once");
     // The session button sits at the right end of the top bar pill.
     click(1240.0, 34.0);
     assert!(

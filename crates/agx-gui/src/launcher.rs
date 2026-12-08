@@ -280,8 +280,12 @@ fn catalogue(
             .enumerate()
             .filter_map(|(index, package)| {
                 let status = availability(package);
-                (package.native || !matches!(status, Availability::Unavailable(_)))
-                    .then(|| packages::entry(index, package, status))
+                let visible = if package.id == "steam" {
+                    matches!(status, Availability::Installed { .. })
+                } else {
+                    package.native || !matches!(status, Availability::Unavailable(_))
+                };
+                visible.then(|| packages::entry(index, package, status))
             }),
     );
     entries

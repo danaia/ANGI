@@ -143,7 +143,17 @@ for the sign-in session.
 
 The Install catalogue enables apps when a matching native package is staged
 under `/usr/share/agx/native-apps`. Installed desktop apps open as independent
-windows from the Wayland session. For VLC on Pi 5, merge
+windows from the Wayland session. Jetson packages match the running
+`VERSION_ID` through the manifest's `yocto` field. On the Nano, the staged
+Blender runtime includes NVIDIA's Vulkan ICD manifest for the viewport and
+EEVEE. For Cycles GPU rendering on Orin, enable `WITH_CYCLES_CUDA_BINARIES`
+and set `CYCLES_CUDA_BINARIES_ARCH=sm_87` when building against the matching
+CUDA toolkit. Include `kernel_sm_87.cubin.zst` from the same Blender source
+in the Cycles add-on's `lib/` directory. Chromium and VS Code
+use system-owned runtimes under `/usr/libexec/agx-chromium` and
+`/usr/libexec/agx-vscode` with AppArmor policy for their renderer sandboxes.
+
+For VLC on Pi 5, merge
 `buildroot/board/agx/rpi5/native-vlc.config` into a Pi 5 Buildroot configuration,
 build the `vlc` and `qt5wayland` targets, and run
 `python3 scripts/package-native-vlc.py output DESTINATION` to create the archive

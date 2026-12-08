@@ -88,11 +88,11 @@ fn search_finds_app_aliases_and_secondary_commands() {
 fn install_starts_with_featured_apps_and_apps_only_shows_ready_to_open_entries() {
     let desktop = desktop();
     let listed = results(&desktop, "Super", "", INSTALL, &available);
-    assert_eq!(listed.len(), apps::index().len());
-    assert_eq!(listed[..5].iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(),
-               ["Blender", "VS Code", "VLC", "GStreamer", "Chromium"]);
+    assert_eq!(listed.len() + 1, apps::index().len());
+    assert_eq!(listed[..6].iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(),
+               ["Blender", "VS Code", "VLC", "GStreamer", "Chromium", "Tailscale"]);
     assert_eq!(listed[0].heading, "FEATURED");
-    assert_eq!(listed[5].heading, "MORE SOFTWARE");
+    assert_eq!(listed[6].heading, "MORE SOFTWARE");
     assert!(listed.iter().all(|entry| entry.section == INSTALL && entry.status.action == "Install"));
     let apps = results(&desktop, "Super", "", APPS, &available);
     assert_eq!(apps.iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal"]);
@@ -164,7 +164,7 @@ fn unsupported_desktop_entries_have_a_reason_and_incompatible_artifacts_are_filt
         }
     };
     let entries = results(&desktop(), "Super", "", INSTALL, &state);
-    assert_eq!(entries.len(), 5);
+    assert_eq!(entries.len(), 6);
     assert_eq!(entries[0].label, "Blender");
     assert_eq!(entries[0].status.state, 7);
     assert!(entries[0].status.action.is_empty());
@@ -195,6 +195,19 @@ fn with_installed(installed: &'static [&'static str]) -> impl Fn(&apps::Package)
             Availability::Available
         }
     }
+}
+
+#[test]
+fn steam_appears_under_apps_only_when_ready_to_launch() {
+    let desktop = desktop();
+    let state = with_installed(&["steam"]);
+    let rows = results(&desktop, "Super", "steam", APPS, &state);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].label, "Steam");
+    assert_eq!(rows[0].status.action, "Open");
+    assert!(!rows[0].status.removable);
+    assert!(results(&desktop, "Super", "steam", INSTALL, &state).is_empty());
+    assert!(results(&desktop, "Super", "steam", APPS, &available).is_empty());
 }
 
 #[test]

@@ -1,0 +1,335 @@
+From: ANGI development
+Subject: [PATCH] Embed and center Wayland video in the Qt player
+
+Give the Qt player a Wayland video subsurface, positioned within
+the playback panel. Fill the panel with a centered crop that keeps
+the source aspect ratio as the window resizes.
+
+diff --git a/configure.ac b/configure.ac
+--- a/configure.ac
++++ b/configure.ac
+@@ -4056,6 +4056,27 @@
+ AM_CONDITIONAL([HAVE_QT5_X11], [test "${have_qt5_x11}" = "yes"])
+ AM_CONDITIONAL([HAVE_QT_GUI_PRIVATE], [test "${have_qt_gui_private}" = "yes"])
+ 
++dnl The Qt 5 Wayland window provider needs QtGui's native-interface API.
++have_angi_qt_wayland=no
++AS_IF([test "${have_wayland}" = yes && test "${enable_qt}" != no &&
++       $PKG_CONFIG --exists Qt5Gui], [
++  angi_qt_version=$($PKG_CONFIG --modversion Qt5Gui)
++  for angi_qt_flag in $($PKG_CONFIG --cflags-only-I Qt5Gui); do
++    case "$angi_qt_flag" in
++      -I*/QtGui)
++        angi_qt_gui=${angi_qt_flag#-I}
++        angi_qt_private="$angi_qt_gui/$angi_qt_version"
++        AS_IF([test -f "$angi_qt_private/QtGui/qpa/qplatformnativeinterface.h"], [
++          ANGI_QT_WAYLAND_CFLAGS="-I$angi_qt_private/QtGui -I$angi_qt_private"
++          have_angi_qt_wayland=yes
++        ])
++        ;;
++    esac
++  done
++])
++AC_SUBST([ANGI_QT_WAYLAND_CFLAGS])
++AM_CONDITIONAL([HAVE_ANGI_QT_WAYLAND], [test "${have_angi_qt_wayland}" = yes])
++
+ dnl
+ dnl detect kde4-config patch (used for kde solids).
+ dnl
+diff --git a/modules/gui/qt/Makefile.am b/modules/gui/qt/Makefile.am
+--- a/modules/gui/qt/Makefile.am
++++ b/modules/gui/qt/Makefile.am
+@@ -19,6 +19,10 @@
+ libqt_plugin_la_CXXFLAGS = $(AM_CXXFLAGS) $(QT_CFLAGS) $(CXXFLAGS_qt)
+ libqt_plugin_la_LIBADD = $(QT_LIBS) $(LIBS_qt) $(LIBM)
+ libqt_plugin_la_LDFLAGS = $(AM_LDFLAGS) -rpath '$(guidir)'
++if HAVE_ANGI_QT_WAYLAND
++libqt_plugin_la_CPPFLAGS += -DANGI_QT_WAYLAND $(ANGI_QT_WAYLAND_CFLAGS) $(WAYLAND_CLIENT_CFLAGS)
++libqt_plugin_la_LIBADD += $(WAYLAND_CLIENT_LIBS)
++endif
+ if HAVE_DARWIN
+ libqt_plugin_la_LDFLAGS += -Wl,-framework,Cocoa
+ endif
+diff --git a/modules/gui/qt/components/interface_widgets.cpp b/modules/gui/qt/components/interface_widgets.cpp
+--- a/modules/gui/qt/components/interface_widgets.cpp
++++ b/modules/gui/qt/components/interface_widgets.cpp
+@@ -65,6 +65,34 @@
+ #include <qpa/qplatformnativeinterface.h>
+ #endif
+ 
++#ifdef ANGI_QT_WAYLAND
++#include <QWindow>
++#include <qpa/qplatformnativeinterface.h>
++#include <wayland-client.h>
++
++namespace {
++struct WaylandGlobals {
++    wl_compositor *compositor = nullptr;
++    wl_subcompositor *subcompositor = nullptr;
++};
++
++void bindWaylandGlobal(void *data, wl_registry *registry, uint32_t name,
++                       const char *interface, uint32_t version)
++{
++    auto *globals = static_cast<WaylandGlobals *>(data);
++    if (strcmp(interface, wl_compositor_interface.name) == 0)
++        globals->compositor = static_cast<wl_compositor *>(
++            wl_registry_bind(registry, name, &wl_compositor_interface, std::min(version, 2u)));
++    else if (strcmp(interface, wl_subcompositor_interface.name) == 0)
++        globals->subcompositor = static_cast<wl_subcompositor *>(
++            wl_registry_bind(registry, name, &wl_subcompositor_interface, 1));
++}
++
++void removeWaylandGlobal(void *, wl_registry *, uint32_t) {}
++const wl_registry_listener waylandRegistryListener = { bindWaylandGlobal, removeWaylandGlobal };
++}
++#endif
++
+ #include <math.h>
+ #include <cassert>
+ 
+@@ -129,6 +157,22 @@
+     plt.setColor( QPalette::Window, Qt::black );
+     stable->setPalette( plt );
+     stable->setAutoFillBackground(true);
++#ifdef ANGI_QT_WAYLAND
++    if (p_intf->p_sys->voutWindowType == VOUT_WINDOW_TYPE_WAYLAND)
++    {
++        layout->addWidget(stable);
++        stable->show();
++        if (openWaylandVideo(p_wnd))
++        {
++            p_window = p_wnd;
++            enable_mouse_events = var_InheritBool(p_window, "mouse-events");
++            return true;
++        }
++        delete stable;
++        stable = nullptr;
++        return false;
++    }
++#endif
+     /* Force the widget to be native so that it gets a winId() */
+     stable->setAttribute( Qt::WA_NativeWindow, true );
+     /* Indicates that the widget wants to draw directly onto the screen.
+@@ -168,6 +212,106 @@
+     return true;
+ }
+ 
++#ifdef ANGI_QT_WAYLAND
++bool VideoWidget::event(QEvent *event)
++{
++    const bool handled = QFrame::event(event);
++    if (videoSubsurface && (event->type() == QEvent::Show || event->type() == QEvent::Hide))
++        updateWaylandVideoPosition();
++    return handled;
++}
++
++void VideoWidget::updateWaylandVideoPosition()
++{
++    QWindow *top = window()->windowHandle();
++    if (!top)
++        return;
++    auto *parent = static_cast<wl_surface *>(
++        QGuiApplication::platformNativeInterface()->nativeResourceForWindow("surface", top));
++    if (!parent)
++        return;
++    const QPoint position = mapTo(window(), QPoint());
++    const QMargins frame = top->frameMargins();
++    if (isVisible() != videoSurfaceVisible)
++    {
++        videoSurfaceVisible = isVisible();
++        if (videoSurfaceVisible)
++            wl_subsurface_place_above(videoSubsurface, parent);
++        else
++            wl_subsurface_place_below(videoSubsurface, parent);
++    }
++    wl_subsurface_set_position(videoSubsurface, position.x() + frame.left(), position.y() + frame.top());
++    window()->update();
++}
++
++bool VideoWidget::openWaylandVideo(vout_window_t *window)
++{
++    auto *native = QGuiApplication::platformNativeInterface();
++    auto *display = static_cast<wl_display *>(native->nativeResourceForIntegration("display"));
++    QWindow *top = this->window()->windowHandle();
++    auto *parent = top ? static_cast<wl_surface *>(native->nativeResourceForWindow("surface", top)) : nullptr;
++    if (!display || !parent)
++        return false;
++
++    auto *queue = wl_display_create_queue(display);
++    if (!queue)
++        return false;
++    auto *registry = wl_display_get_registry(display);
++    if (!registry)
++    {
++        wl_event_queue_destroy(queue);
++        return false;
++    }
++    WaylandGlobals globals;
++    wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(registry), queue);
++    wl_registry_add_listener(registry, &waylandRegistryListener, &globals);
++    const bool ready = wl_display_roundtrip_queue(display, queue) >= 0
++                    && globals.compositor && globals.subcompositor;
++    wl_registry_destroy(registry);
++    if (ready)
++    {
++        videoSurface = wl_compositor_create_surface(globals.compositor);
++        if (videoSurface)
++            videoSubsurface = wl_subcompositor_get_subsurface(globals.subcompositor, videoSurface, parent);
++    }
++    if (videoSubsurface)
++    {
++        wl_subsurface_set_desync(videoSubsurface);
++        videoSurfaceVisible = true;
++        updateWaylandVideoPosition();
++        auto *input = wl_compositor_create_region(globals.compositor);
++        if (input)
++        {
++            wl_surface_set_input_region(videoSurface, input);
++            wl_region_destroy(input);
++        }
++        wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(videoSurface), nullptr);
++        wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(videoSubsurface), nullptr);
++    }
++    if (globals.subcompositor)
++        wl_subcompositor_destroy(globals.subcompositor);
++    if (globals.compositor)
++        wl_compositor_destroy(globals.compositor);
++    wl_event_queue_destroy(queue);
++    if (!videoSubsurface)
++    {
++        if (videoSurface)
++        {
++            wl_surface_destroy(videoSurface);
++            videoSurface = nullptr;
++        }
++        return false;
++    }
++    window->type = VOUT_WINDOW_TYPE_WAYLAND;
++    window->display.wl = display;
++    window->handle.wl = videoSurface;
++    var_Create(window, "angi-wayland-embedded", VLC_VAR_BOOL);
++    var_SetBool(window, "angi-wayland-embedded", true);
++    msg_Dbg(p_intf, "ANGI Wayland embedded video");
++    return true;
++}
++#endif
++
+ QSize VideoWidget::physicalSize() const
+ {
+ #ifdef QT_HAS_X11
+@@ -215,6 +359,14 @@
+     if( !p_window )
+         return;
+ 
++#ifdef ANGI_QT_WAYLAND
++    if (videoSubsurface)
++    {
++        updateWaylandVideoPosition();
++        WindowResized(p_window, size());
++        return;
++    }
++#endif
+     QSize size = physicalSize();
+     WindowResized(p_window, size);
+ }
+@@ -391,6 +543,15 @@
+     {
+         if( forced )
+             WindowOrphaned(p_window);
++#ifdef ANGI_QT_WAYLAND
++        if (videoSubsurface)
++        {
++            wl_subsurface_destroy(videoSubsurface);
++            wl_surface_destroy(videoSurface);
++            videoSubsurface = nullptr;
++            videoSurface = nullptr;
++        }
++#endif
+         layout->removeWidget( stable );
+         stable->deleteLater();
+         stable = NULL;
+diff --git a/modules/gui/qt/components/interface_widgets.hpp b/modules/gui/qt/components/interface_widgets.hpp
+--- a/modules/gui/qt/components/interface_widgets.hpp
++++ b/modules/gui/qt/components/interface_widgets.hpp
+@@ -91,6 +91,15 @@
+ 
+     bool enable_mouse_events;
+ 
++#ifdef ANGI_QT_WAYLAND
++    bool openWaylandVideo(vout_window_t *);
++    void updateWaylandVideoPosition();
++    bool event(QEvent *) override;
++    bool videoSurfaceVisible = false;
++    struct wl_surface *videoSurface = nullptr;
++    struct wl_subsurface *videoSubsurface = nullptr;
++#endif
++
+     void reportSize();
+ 
+ signals:
+diff --git a/modules/video_output/wayland/shm.c b/modules/video_output/wayland/shm.c
+--- a/modules/video_output/wayland/shm.c
++++ b/modules/video_output/wayland/shm.c
+@@ -251,6 +251,38 @@
+     sys->pool = NULL;
+ }
+ 
++/* Cover the Qt video panel while keeping the image's pixel aspect ratio. */
++static void SetEmbeddedViewport(vout_display_t *vd, const vout_display_cfg_t *cfg)
++{
++    vout_display_sys_t *sys = vd->sys;
++    video_format_t fmt;
++    video_format_ApplyRotation(&fmt, &vd->source);
++
++    unsigned width = fmt.i_visible_width;
++    unsigned height = fmt.i_visible_height;
++    unsigned dst_width = cfg->display.width;
++    unsigned dst_height = cfg->display.height;
++    if (!width || !height || !dst_width || !dst_height)
++        return;
++
++    unsigned sar_num = fmt.i_sar_num ? fmt.i_sar_num : 1;
++    unsigned sar_den = fmt.i_sar_den ? fmt.i_sar_den : 1;
++    uint64_t fit_width = (uint64_t)dst_width * sar_den;
++    uint64_t fit_height = (uint64_t)dst_height * sar_num;
++    if ((uint64_t)width * fit_height > (uint64_t)height * fit_width)
++        width = __MAX(1, (uint64_t)height * fit_width / fit_height);
++    else
++        height = __MAX(1, (uint64_t)width * fit_height / fit_width);
++
++    wp_viewport_set_source(sys->viewport,
++        wl_fixed_from_int(fmt.i_x_offset + (fmt.i_visible_width - width) / 2),
++        wl_fixed_from_int(fmt.i_y_offset + (fmt.i_visible_height - height) / 2),
++        wl_fixed_from_int(width), wl_fixed_from_int(height));
++    wp_viewport_set_destination(sys->viewport, dst_width, dst_height);
++    wl_surface_damage(sys->embed->handle.wl, 0, 0, dst_width, dst_height);
++    wl_surface_commit(sys->embed->handle.wl);
++}
++
+ static int Control(vout_display_t *vd, int query, va_list ap)
+ {
+     vout_display_sys_t *sys = vd->sys;
+@@ -298,6 +330,12 @@
+             else
+             {
+                 cfg = va_arg(ap, const vout_display_cfg_t *);
++            }
++
++            if (sys->viewport != NULL && var_GetBool(sys->embed, "angi-wayland-embedded"))
++            {
++                SetEmbeddedViewport(vd, cfg);
++                break;
+             }
+ 
+             vout_display_place_t place;
+@@ -460,6 +498,9 @@
+         video_format_ApplyRotation(&vd->fmt, &fmt);
+     }
+ 
++    if (sys->viewport != NULL && var_GetBool(sys->embed, "angi-wayland-embedded"))
++        SetEmbeddedViewport(vd, vd->cfg);
++
+     sys->curr_aspect = vd->source;
+ 
+     vd->fmt.i_chroma = VLC_CODEC_RGB32;

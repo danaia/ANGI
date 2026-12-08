@@ -374,6 +374,21 @@ class Install(Case):
 
 
 class Cli(Case):
+    def test_apps_list_discovers_steam_for_the_current_account_without_a_ledger_entry(self):
+        from unittest.mock import patch
+        with patch('app_platform.steam_installed', return_value=True):
+            listed = json.loads(self._apps())
+            self.assertEqual(listed['apps']['steam']['bins'], ['steam'])
+            self.assertNotIn('steam', listed['unavailable'])
+            out = io.StringIO()
+            self.assertEqual(app_install.main(['app', 'remove', 'steam', '--progress'], self.store, out), 3)
+            self.assertIn('managed outside', json.loads(out.getvalue())['message'])
+        with patch('app_platform.steam_installed', return_value=False):
+            listed = json.loads(self._apps())
+            self.assertNotIn('steam', listed['apps'])
+            self.assertIn('steam', listed['unavailable'])
+        self.assertEqual(self.store.read(), {})
+
     def test_main_installs_removes_and_rejects_unknown_apps(self):
         out = io.StringIO()
         self.assertEqual(app_install.main(['app', 'install', 'nope', '--progress'], self.store, out), 2)
@@ -437,6 +452,24 @@ class Cli(Case):
                              env={'PATH': os.environ['PATH'], 'XDG_RUNTIME_DIR': str(root)})
         self.assertEqual(run.returncode, 1)
         self.assertIn('choose Full Desktop at sign-in', run.stderr)
+
+    def test_desktop_package_requires_the_matching_jetson_release(self):
+        from unittest.mock import patch
+        root = Path(self.directory.name)
+        archive = tarball({'vlc': ELF})
+        (root / 'vlc.tar.gz').write_bytes(archive)
+        manifest = root / 'vlc.json'
+        metadata = dict(board='orin-nano-super', arch='aarch64', yocto='other-release',
+                        version='3.0.24', sha256=hashlib.sha256(archive).hexdigest())
+        with (patch('app_native.PACKAGES', root),
+              patch('app_native.target', return_value=('orin-nano-super', 'aarch64', 'device-release'))):
+            manifest.write_text(json.dumps(metadata))
+            self.assertIn('vlc', json.loads(self._apps())['unavailable'])
+            metadata['yocto'] = 'device-release'
+            manifest.write_text(json.dumps(metadata))
+            self.assertNotIn('vlc', json.loads(self._apps())['unavailable'])
+            self.assertEqual(app_install.main(['app', 'install', 'vlc'], self.store, io.StringIO()), 0)
+        self.assertTrue(self.store.owns('vlc', 'vlc'))
 
     def test_chromium_installs_with_sibling_runtime_files(self):
         from unittest.mock import patch

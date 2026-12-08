@@ -11,9 +11,6 @@ export component HeaderInput inherits TouchArea {
         if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
             root.context-menu(x, y);
         }
-        if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
-            root.clicked();
-        }
     }
 }
 
@@ -79,9 +76,7 @@ export component BarButton inherits Rectangle {
     }
 }
 
-// A status pill in the top bar: the Badge look plus a pointer hit area. A single click on an
-// actionable pill fires clicked(); a double click stays unhandled on purpose so a quick second
-// click of that single click cannot fire a second action behind it.
+// An actionable status pill uses the same click handling as the other header controls.
 export component StatusBadge inherits Rectangle {
     in property <string> text;
     in property <Tone> tone: Tone.neutral;

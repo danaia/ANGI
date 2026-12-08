@@ -1,5 +1,7 @@
 """Qualify catalogue apps against the running ANGI device."""
+import os
 import platform
+from pathlib import Path
 
 import app_native
 import app_tailscale
@@ -12,9 +14,18 @@ def architecture():
     return ARCHITECTURES.get(platform.machine())
 
 
+def steam_installed():
+    client = Path(f'/var/lib/agx-data/agx-opencode-users/{os.getuid()}/steam-beta')
+    return all(path.is_file() and os.access(path, os.X_OK) for path in (
+        Path('/usr/bin/steam'), client / '.local/share/Steam/steamrtarm64/steam',
+    ))
+
+
 def unavailable(app):
     if app.id == 'tailscale':
         return app_tailscale.unavailable()
+    if app.id == 'steam':
+        return '' if steam_installed() else 'Steam Beta is unavailable for this account.'
     if not app.native:
         return '' if architecture() == 'arm64' else 'This release is built for 64-bit ARM Linux.'
     try:

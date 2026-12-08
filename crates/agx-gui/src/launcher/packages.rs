@@ -48,7 +48,7 @@ pub(super) fn entry(index: usize, package: &'static Package, availability: Avail
         ),
         Availability::Failed(error) => (FAILED, "Retry".into(), error, 0.0, "Retry", true, false, false),
         Availability::Installed { tag, update: None } => {
-            (INSTALLED, format!("Installed · {tag}"), summary, 0.0, "Open", false, package.id != "tailscale", true)
+            (INSTALLED, format!("Installed · {tag}"), summary, 0.0, "Open", false, removable(package), true)
         }
         Availability::Installed { tag, update: Some(latest) } => (
             UPDATE,
@@ -79,6 +79,10 @@ pub(super) fn entry(index: usize, package: &'static Package, availability: Avail
 /// An app that is installed (up to date or with an update waiting).
 pub(super) fn is_installed(entry: &Entry) -> bool {
     matches!(entry.status.state, INSTALLED | UPDATE)
+}
+
+fn removable(package: &Package) -> bool {
+    !matches!(package.id.as_str(), "tailscale" | "steam")
 }
 
 /// Native packages stay above other compatible software, in catalog order.
@@ -136,7 +140,11 @@ impl App {
                 self.toast(ui, &format!("Open {} from an ANGI Wayland session.", package.name));
                 return;
             }
-            let program = crate::library::bin_directory().join(&package.launch);
+            let program = if package.id == "steam" {
+                std::path::PathBuf::from("/usr/bin/steam")
+            } else {
+                crate::library::bin_directory().join(&package.launch)
+            };
             match Command::new(program).stdin(Stdio::null()).spawn() {
                 Ok(mut child) => {
                     std::thread::spawn(move || {
@@ -167,7 +175,9 @@ impl App {
 
     fn package_remove(&mut self, ui: &AppWindow, index: usize) {
         if let Some(package) = package(index) {
-            if matches!(self.library.catalogue_availability(&package.id, package.native), Availability::Installed { .. }) {
+            if removable(package)
+                && matches!(self.library.catalogue_availability(&package.id, package.native), Availability::Installed { .. })
+            {
                 self.library.remove(&package.id);
                 self.refresh_menu(ui);
             }

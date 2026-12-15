@@ -235,7 +235,7 @@ class ProviderTests(unittest.TestCase):
 
     def test_lmstudio_address_forms_and_rejections(self):
         self.assertEqual(providers.parse_lmstudio("angi-pc"), ("angi-pc", 1234))
-        self.assertEqual(providers.parse_lmstudio(" dana-pc.tail1234.ts.net:4321 "), ("dana-pc.tail1234.ts.net", 4321))
+        self.assertEqual(providers.parse_lmstudio(" developer-pc.tail1234.ts.net:4321 "), ("developer-pc.tail1234.ts.net", 4321))
         self.assertEqual(providers.parse_lmstudio("http://100.64.0.7:1234/v1/"), ("100.64.0.7", 1234))
         for bad in ("", "https://pc", "http://user:pw@pc", "pc:notaport", "http://pc/other", "http://pc?x=1", "-oProxyCommand=x", "pc;rm", "a b"):
             with self.assertRaises(ValueError, msg=bad):

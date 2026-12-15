@@ -155,7 +155,7 @@ If HDMI stays blank, record LED patterns and check power, HDMI0/cable/display, c
 - Kernel mounted the ext4 root at about 2.9 seconds, started `/sbin/init`, and remounted root read/write at about 3.0 seconds. This timing describes the kernel log, excluding EEPROM startup and time until SSH login.
 - USB gadget driver bound successfully; live `usb0` is up at `10.77.0.2/24` with the configured device MAC.
 - Dropbear is running with password authentication disabled; a public-key SSH session succeeded.
-- SSH host fingerprint read directly on the Pi matches the user's first-connection prompt: `SHA256:cgKA/OnkSFz5mLIuid7kuuRLhFk7wCP1+foOHNuAstQ`.
+- SSH host fingerprint read directly on the Pi matches the user's first-connection prompt.
 - Local boot evidence: `.cache/evidence/pi5-boot.txt`. The user-visible empty `ls` output comes from the initial root home directory; the shell itself is working.
 
 This is the historical Phase 1 build record. Later builds replace `output/images/sdcard.img`; see [Phase 2](phase2.md) for its current build record.

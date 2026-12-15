@@ -11,7 +11,7 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 VERSION=1.104.7
 SHA256=d6bed2720310b328b861f943d7b4016c5358a9bad60575eb51e8143b79068484
 DESTINATION=${AGX_SSH_HOST:-root@10.77.0.2}
-OPERATOR=${AGX_TAILSCALE_OPERATOR:-dana}
+OPERATOR=${AGX_TAILSCALE_OPERATOR:-developer}
 OPTIONS=(-i "${AGX_SSH_KEY:-$HOME/.ssh/id_ed25519}" -o BatchMode=yes -o ConnectTimeout=10)
 if [[ -n ${AGX_SSH_HOST_KEY_ALIAS:-} ]]; then OPTIONS+=(-o "HostKeyAlias=$AGX_SSH_HOST_KEY_ALIAS" -o StrictHostKeyChecking=yes); fi
 

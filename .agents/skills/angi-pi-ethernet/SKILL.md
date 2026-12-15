@@ -11,7 +11,7 @@ from this skill's repository, even if the shell is in another directory.
 Claude's `.claude/skills/angi-pi-ethernet` points to this same directory;
 maintain one copy.
 
-1. Establish execution context. Workstation checkout: `/home/dana/dev/AGX`.
+1. Establish execution context. Workstation checkout: `~/dev/ANGI`.
    On-Pi checkout: `/var/lib/agx-data/angi-dev`. If already on the Pi, perform
    local operations there using `apps/agent/skills/angi-development/SKILL.md`;
    workstation NetworkManager and tunnel commands do not belong on the Pi.

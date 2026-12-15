@@ -362,7 +362,7 @@ class SoloTests(unittest.TestCase):
             main.main()
             os_run.launch.assert_called_once()
             swarm.assert_not_called()
-        with patch.object(main.sys, "argv", ["agent", "angi", "--prompt", "x", "--project", "/home/dana/shop"]), patch.object(main.os, "getuid", return_value=1000), \
+        with patch.object(main.sys, "argv", ["agent", "angi", "--prompt", "x", "--project", "/home/developer/shop"]), patch.object(main.os, "getuid", return_value=1000), \
                 patch.object(main, "solo") as os_run, patch.object(main, "launch") as swarm:
             main.main()
             swarm.assert_called_once()

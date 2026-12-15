@@ -362,10 +362,10 @@ class SoloTests(unittest.TestCase):
             main.main()
             swarm.assert_called_once_with(self.state / "angi-swarm", "x", None)
             os_run.launch.assert_not_called()
-        with patch.object(main.sys, "argv", ["agent", "angi", "--prompt", "x", "--project", "/home/dana/shop"]), patch.object(main.os, "getuid", return_value=1000), \
+        with patch.object(main.sys, "argv", ["agent", "angi", "--prompt", "x", "--project", "/home/developer/shop"]), patch.object(main.os, "getuid", return_value=1000), \
                 patch.object(main, "solo") as os_run, patch.object(main, "launch") as swarm:
             main.main()
-            swarm.assert_called_once_with(self.state / "angi-swarm", "x", "/home/dana/shop")
+            swarm.assert_called_once_with(self.state / "angi-swarm", "x", "/home/developer/shop")
             os_run.launch.assert_not_called()
 
     def test_resume_follows_whichever_run_is_newest(self):

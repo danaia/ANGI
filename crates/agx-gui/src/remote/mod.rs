@@ -207,7 +207,7 @@ mod tests {
     #[test]
     fn non_loopback_and_garbage_are_refused() {
         assert!(parse_listen(Some("0.0.0.0:5900")).is_err());
-        assert!(parse_listen(Some("192.168.1.184:5900")).is_err());
+        assert!(parse_listen(Some("192.0.2.24:5900")).is_err());
         assert!(parse_listen(Some("yes please")).is_err());
     }
 }

@@ -23,7 +23,7 @@ ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-i', os.environ
 if (alias := os.environ.get('AGX_SSH_HOST_KEY_ALIAS')):
     ssh += ['-o', 'HostKeyAlias=' + alias, '-o', 'StrictHostKeyChecking=yes']
 host = os.environ.get('AGX_SSH_HOST', 'root@10.77.0.2')
-user = os.environ.get('AGX_TEST_USER', 'dana')
+user = os.environ.get('AGX_TEST_USER', 'developer')
 binary = os.environ.get('AGX_REMOTE_BINARY', '/usr/bin/agx')
 base = f'/var/lib/agx-data/agx-tui-terminal-qa-{os.getpid()}'
 

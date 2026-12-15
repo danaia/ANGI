@@ -27,9 +27,9 @@ class Sandbox:
     def __enter__(self):
         self.directory = tempfile.TemporaryDirectory()
         root = Path(self.directory.name).resolve()
-        self.home, self.data = root / "home/dana", root / "data"
+        self.home, self.data = root / "home/developer", root / "data"
         self.source = self.data / "angi-dev"
-        for path in (self.home, self.source, self.data / "agx-opencode-users/1000", self.data / "angi-sdk", self.data / "mine", self.data / "users/dana/work"):
+        for path in (self.home, self.source, self.data / "agx-opencode-users/1000", self.data / "angi-sdk", self.data / "mine", self.data / "users/developer/work"):
             path.mkdir(parents=True)
         self.patches = [patch.object(scope.Path, "home", return_value=self.home), patch.object(scope, "DATA", self.data), patch.object(scope, "OS_SOURCE", self.source), patch.object(session, "SOURCE", self.source)]
         for item in self.patches:
@@ -53,7 +53,7 @@ class ValidationTests(unittest.TestCase):
             (box.home / "app").mkdir()
             self.assertEqual(scope.validate_project(box.home / "app"), box.home / "app")
             self.assertEqual(scope.validate_project(box.data / "mine"), box.data / "mine")
-            self.assertEqual(scope.validate_project(box.data / "users/dana/work"), box.data / "users/dana/work")  # personal NVMe space
+            self.assertEqual(scope.validate_project(box.data / "users/developer/work"), box.data / "users/developer/work")  # personal NVMe space
             (box.home / "alias").symlink_to(box.home / "app")
             self.assertEqual(scope.validate_project(box.home / "alias"), box.home / "app")  # the real folder, not the link
             self.assertEqual(scope.describe(box.home / "app"), {"path": str(box.home / "app"), "name": "app"})
@@ -77,7 +77,7 @@ class ValidationTests(unittest.TestCase):
             self.rejects(box.home, "inside it")
             self.rejects(box.data, "inside it")
             with patch.object(scope.os, "getuid", return_value=os.getuid() + 1):  # someone else's folder
-                self.rejects(box.data / "users/dana/work", "own the folder")
+                self.rejects(box.data / "users/developer/work", "own the folder")
             self.rejects(Path(box.directory.name).resolve(), "home or on the data volume")
             self.rejects("/", "home or on the data volume")
             self.rejects("/etc", "home or on the data volume")
@@ -126,19 +126,19 @@ class PromptTests(unittest.TestCase):
             self.assertIn(reference, text)
 
     def test_project_runs_name_the_folder_and_withhold_system_access(self):
-        text = scope.scope_text(Path("/home/dana/shop"))
-        self.assertIn("/home/dana/shop", text)
+        text = scope.scope_text(Path("/home/developer/shop"))
+        self.assertIn("/home/developer/shop", text)
         self.assertIn("Do not use angi-root", text)
         self.assertIn("Do not modify the ANGI operating system", text)
 
     def test_every_role_gets_its_profile_then_the_scope_of_the_run(self):
         with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {"XDG_STATE_HOME": temporary}), self.profiles(temporary):
             os_run = json.loads(session.role_config())["agent"]
-            project_run = json.loads(session.role_config(Path("/home/dana/shop")))["agent"]
+            project_run = json.loads(session.role_config(Path("/home/developer/shop")))["agent"]
         for role in models.ROLES:
             self.assertTrue(os_run[f"angi-{role}"]["prompt"].startswith(f"ROLE {role}"))
             self.assertIn(scope.scope_text(), os_run[f"angi-{role}"]["prompt"])
-            self.assertIn("Scope: the user's project at /home/dana/shop", project_run[f"angi-{role}"]["prompt"])
+            self.assertIn("Scope: the user's project at /home/developer/shop", project_run[f"angi-{role}"]["prompt"])
             self.assertNotIn("operating system.\nWork only", project_run[f"angi-{role}"]["prompt"])
 
     def test_overlay_questions_are_enabled_only_when_the_desktop_is_listening(self):
@@ -407,7 +407,7 @@ class CommandTests(unittest.TestCase):
     def test_angi_request_forms(self):
         self.assertEqual(main.angi_request(["angi"]), (None, None, False, False))
         self.assertEqual(main.angi_request(["angi", "--prompt", " build a thing "]), ("build a thing", None, False, False))
-        self.assertEqual(main.angi_request(["angi", "--prompt", "build", "--project", "/home/dana/shop"]), ("build", "/home/dana/shop", False, False))
+        self.assertEqual(main.angi_request(["angi", "--prompt", "build", "--project", "/home/developer/shop"]), ("build", "/home/developer/shop", False, False))
         self.assertEqual(main.angi_request(["angi", "--prompt", " hi Angi ", "--chat"]), ("hi Angi", None, True, False))
         self.assertEqual(main.angi_request(["angi", "--prompt", "--single"]), ("--single", None, False, False))
         self.assertEqual(main.angi_request(["angi", "--prompt", "build", "--single"]), ("build", None, False, True))

@@ -37,7 +37,7 @@ scripts/hot-update.sh              # compile and apply
 scripts/hot-update.sh --no-build   # apply the binaries from the last compile
 ```
 
-`AGX_BUILD_HOST` (default `dana`), `AGX_BUILD_TREE` (default `angi-build/mini-s`) and `AGX_BOARD`
+`AGX_BUILD_HOST` (default `angi-build`), `AGX_BUILD_TREE` (default `angi-build/mini-s`) and `AGX_BOARD`
 (default `beelink-mini-s`) pick the build machine's tree. The tree must have been built once.
 
 ## Rules

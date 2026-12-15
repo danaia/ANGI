@@ -224,7 +224,7 @@ impl Pane {
     }
 }
 
-/// "/home/dana/dev" → "/", "home", "dana", "dev", each with the path it leads to.
+/// "/home/developer/dev" → "/", "home", "developer", "dev", each with the path it leads to.
 pub fn crumbs(dir: &Path) -> Vec<Crumb> {
     let mut path = PathBuf::new();
     dir.components()

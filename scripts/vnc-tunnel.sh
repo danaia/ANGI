@@ -21,7 +21,7 @@ REMOTE_PORT=${AGX_VNC_REMOTE_PORT:-5900}
 
 case "$LINK" in
     ethernet) HOST=${AGX_ETHERNET_HOST:-10.78.0.2}; PORT=${AGX_ETHERNET_PORT:-5941} ;;
-    wifi) HOST=${AGX_WIFI_HOST:-192.168.1.184}; PORT=${AGX_WIFI_PORT:-5942} ;;
+    wifi) HOST=${AGX_WIFI_HOST:-angi.local}; PORT=${AGX_WIFI_PORT:-5942} ;;
     *) echo "usage: ${0##*/} run|up|down|status ethernet|wifi" >&2; exit 2 ;;
 esac
 FORWARD="$PORT:127.0.0.1:$REMOTE_PORT"

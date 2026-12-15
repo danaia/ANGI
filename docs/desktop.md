@@ -43,10 +43,10 @@ From the HDMI TUI, **F8** returns directly to the GUI. The same action is availa
 
 The Pi 4 / 400 and Pi 5 images ship with the GUI and desktop runtime libraries. For an incremental development deployment on Pi 5, `make deploy-gui` installs the GUI, CLI, init and device-access helper and saves the original binaries in `/root/agx-gui-backup`. Override `AGX_SSH_HOST` and `AGX_SSH_KEY` when needed. Reboot to activate the new init process.
 
-Use [direct Ethernet](pi-ethernet.md) for development access and deployment. As a recovery alternative, the development Pi was reachable over Wi-Fi at `192.168.1.184` (DHCP; checked November 16, 2026). Its SSH host key matches the recorded USB address. To deploy over this connection:
+Use [direct Ethernet](pi-ethernet.md) for development access and deployment. For Wi-Fi recovery, set `AGX_WIFI_HOST` to the current address of your Pi and verify its SSH host key against the recorded USB identity before deploying.
 
 ```sh
-AGX_SSH_HOST=root@192.168.1.184 AGX_SSH_HOST_KEY_ALIAS=10.77.0.2 make deploy-gui
+AGX_SSH_HOST="root@${AGX_WIFI_HOST:?Set AGX_WIFI_HOST}" AGX_SSH_HOST_KEY_ALIAS=10.77.0.2 make deploy-gui
 ```
 
 Wi-Fi deployment requires the NVMe volume to be mounted. It stores the GUI binary, Mesa/runtime files and original binary backups under `/var/lib/agx-data/agx-gui`, with symlinks at their normal system paths. This avoids filling the small SD root filesystem. Libraries are replaced by symlink rename, preserving mappings held by running processes; deployment does not replace libc or its loader.
@@ -97,7 +97,7 @@ Compare `linuxkms-software` and `linuxkms-femtovg` at the same mode. Drag floati
 
 For a headless GPU check, cross-build `scripts/check-gpu.c` against the Buildroot EGL/GLES libraries and run it on the Pi. It creates a GLES2 context and requires the renderer string to identify V3D. This verifies driver/context initialization, not HDMI performance.
 
-On November 16, 2026, the headless check passed as root and `dana`: EGL 1.5, Broadcom V3D 7.1.10.2, OpenGL ES 3.1, Mesa 26.1.8. Both HDMI ports were disconnected, so HDMI startup and frame-rate measurements remain unverified.
+On November 16, 2026, the headless check passed as root and `developer`: EGL 1.5, Broadcom V3D 7.1.10.2, OpenGL ES 3.1, Mesa 26.1.8. Both HDMI ports were disconnected, so HDMI startup and frame-rate measurements remain unverified.
 
 The first GPU deployment mistakenly linked `/lib/libgcc_s.so.1` to NVMe, creating a boot dependency cycle; the Pi did not return after reboot. The packager now excludes `/lib` and `/lib64`, and deployment checks that PID 1's resolved dependencies do not require NVMe. To repair that first installation, power off the Pi, mount its SD root partition on the workstation, then run `sudo scripts/repair-gui-boot.sh /path/to/mounted/agx-rootfs`. This restores only the original ARM64 `libgcc_s.so.1` to the SD filesystem. Unmount the card before returning it to the Pi. Boot recovery still needs confirmation after this repair.
 
@@ -137,7 +137,7 @@ Verified on the development Pi on November 16, 2026: scripted resize requests pr
 
 The server listens on **loopback only** and offers no VNC password, because the classic VNC password scheme (a DES challenge) is too weak to put on a network. Access control is SSH: a non-loopback address is refused, and you connect through an SSH tunnel. Anyone who can already open a TCP connection to the Pi's loopback port, such as another logged-in user, can type into the desktop, so enable it only on a Pi whose shell users you trust.
 
-Use an OpenSSH tunnel, not Remmina's built-in one: Remmina's libssh tunnel crashed Remmina (SIGSEGV inside libssh while closing a tunnel) on November 16, 2026. `scripts/vnc-tunnel.sh` runs the tunnel with `ssh` instead, listening on `127.0.0.1:5941` (Ethernet, to `10.78.0.2`) or `127.0.0.1:5942` (Wi-Fi, to `192.168.1.184`). Start one with `scripts/vnc-tunnel.sh up ethernet` (or `wifi`), check it with `status`, stop it with `down`. To keep both up automatically, including after a Pi reboot, install the user service from the repository root. Stop any manually started tunnels first so they do not occupy the service ports:
+Use an OpenSSH tunnel, not Remmina's built-in one: Remmina's libssh tunnel crashed Remmina (SIGSEGV inside libssh while closing a tunnel) on November 16, 2026. `scripts/vnc-tunnel.sh` runs the tunnel with `ssh` instead, listening on `127.0.0.1:5941` (Ethernet, to `10.78.0.2`) or `127.0.0.1:5942` (Wi-Fi, to `AGX_WIFI_HOST`, default `angi.local`). Start one with `scripts/vnc-tunnel.sh up ethernet` (or `wifi`), check it with `status`, stop it with `down`. To keep both up automatically, including after a Pi reboot, install the user service from the repository root. Stop any manually started tunnels first so they do not occupy the service ports:
 
 ```bash
 scripts/vnc-tunnel.sh down ethernet

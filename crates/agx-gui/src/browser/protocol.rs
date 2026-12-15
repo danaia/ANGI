@@ -183,7 +183,7 @@ mod tests {
             ("localhost:", "https://localhost:"),
             ("128.0.0.1", "https://128.0.0.1"),
             ("127.0.0.256", "https://127.0.0.256"),
-            ("192.168.1.175:8080", "https://192.168.1.175:8080"),
+            ("192.0.2.15:8080", "https://192.0.2.15:8080"),
         ] {
             assert_eq!(address(typed).as_deref(), Some(loaded), "{typed}");
         }

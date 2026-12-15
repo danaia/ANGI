@@ -28,7 +28,7 @@ The pinned release is checked against its published SHA-256 first. Binaries go t
 release under `/var/lib/agx-data/tailscale/releases/` and are linked into `/usr`; the boot scripts
 (`apps/tailscale/`) are regular files in `/usr/libexec/agx-tailscale/` so init finds them before
 the data volume mounts. The state (node key) lives in `/var/lib/agx-data/tailscale/state` (0700).
-Set `AGX_TAILSCALE_OPERATOR` if the desktop user is not `dana`; that user can then sign in
+Set `AGX_TAILSCALE_OPERATOR` if the desktop user is not `developer`; that user can then sign in
 without root.
 
 `agx-init` supervises the service as `tailscale` (see `agx services`) wherever the script is

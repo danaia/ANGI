@@ -99,8 +99,8 @@ fn agent_arguments_select_the_operating_system_or_a_project_folder() {
         ["angi", "--prompt", "make it"]
     );
     assert_eq!(
-        agent_arguments("make it".into(), AgentRun::Project { folder: "/home/dana/shop".into(), single: false }),
-        ["angi", "--prompt", "make it", "--project", "/home/dana/shop"]
+        agent_arguments("make it".into(), AgentRun::Project { folder: "/home/developer/shop".into(), single: false }),
+        ["angi", "--prompt", "make it", "--project", "/home/developer/shop"]
     );
     // A brief that looks like a flag stays one argument, so it can never choose the folder or the mode.
     assert_eq!(
@@ -116,7 +116,7 @@ fn agent_arguments_select_the_operating_system_or_a_project_folder() {
         ["angi", "--prompt", "make it", "--single"]
     );
     assert_eq!(
-        agent_arguments("make it".into(), AgentRun::Project { folder: "/home/dana/shop".into(), single: true }),
-        ["angi", "--prompt", "make it", "--project", "/home/dana/shop", "--single"]
+        agent_arguments("make it".into(), AgentRun::Project { folder: "/home/developer/shop".into(), single: true }),
+        ["angi", "--prompt", "make it", "--project", "/home/developer/shop", "--single"]
     );
 }

@@ -113,15 +113,15 @@ class AgentTests(unittest.TestCase):
         self.assertNotIn("webfetch", profile["permission"])
 
     def test_the_provider_is_pointed_at_the_guard_and_keeps_its_models(self):
-        saved = {"npm": "@ai-sdk/openai-compatible", "options": {"baseURL": "http://192.168.1.175:8080/v1", "apiKey": "k"}, "models": {"base": {}}}
+        saved = {"npm": "@ai-sdk/openai-compatible", "options": {"baseURL": "http://192.0.2.15:8080/v1", "apiKey": "k"}, "models": {"base": {}}}
         pointed = applefit.provider_config(saved)
         self.assertEqual(pointed["options"], {"baseURL": applefit.URL, "apiKey": "k"})
-        self.assertEqual(saved["options"]["baseURL"], "http://192.168.1.175:8080/v1")
+        self.assertEqual(saved["options"]["baseURL"], "http://192.0.2.15:8080/v1")
 
 
 class OnlyAppleTests(unittest.TestCase):
     """The size limits belong to Apple Intelligence's model alone: OpenAI and LM Studio runs must be unchanged."""
-    APPLE = {"npm": "@ai-sdk/openai-compatible", "options": {"baseURL": "http://192.168.1.175:8080/v1"}, "models": {"base": {}}}
+    APPLE = {"npm": "@ai-sdk/openai-compatible", "options": {"baseURL": "http://192.0.2.15:8080/v1"}, "models": {"base": {}}}
     LMSTUDIO = {"npm": "@ai-sdk/openai-compatible", "options": {"baseURL": "http://127.0.0.1:1234/v1"}, "models": {"qwen": {}}}
 
     def setUp(self):

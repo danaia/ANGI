@@ -1,7 +1,7 @@
 # ANGI development Pi: Ethernet access and control
 
 This is the shared procedure for Claude and Codex on the development workstation.
-Run workstation blocks in **Bash**, from `/home/dana/dev/AGX`. Commands passed
+Run workstation blocks in **Bash**, from `~/dev/ANGI`. Commands passed
 to `pi_ssh` execute on the Pi. If already working locally on the Pi, use
 `apps/agent/skills/angi-development/SKILL.md` instead of reconnecting to yourself.
 
@@ -14,13 +14,12 @@ to `pi_ssh` execute on the Pi. If already working locally on the Pi, use
 | Pi | `eth0`, `10.78.0.2/24`, SSH destination `root@10.78.0.2` |
 | Private key | Workstation `~/.ssh/id_ed25519`; never copy it to the Pi |
 | Host-key lookup | `HostKeyAlias=10.77.0.2`, using the existing known-host entry |
-| Recorded host key | ED25519 `SHA256:cgKA/OnkSFz5mLIuid7kuuRLhFk7wCP1+foOHNuAstQ` |
+| Host key | Verify the ED25519 fingerprint on the device console before trusting it. |
 | Desktop | Pi `127.0.0.1:5900` through OpenSSH to workstation `127.0.0.1:5941` |
 | Persistent data | Pi NVMe mounted at `/var/lib/agx-data` |
 
 `10.77.0.2` is the separate USB recovery endpoint and the recorded SSH identity
-alias; it is **not** the RJ45 destination. Wi-Fi `192.168.1.184` was observed
-November 16, 2026, via DHCP and is not a guaranteed address. Ethernet route,
+alias; it is **not** the RJ45 destination. Check the current Wi-Fi address on the device before using DHCP recovery. Ethernet route,
 key-authenticated SSH, Pi `eth0` and the NVMe mount were verified November 17,
 2026. Recheck connectivity each session; do not infer it from this record.
 
@@ -29,7 +28,7 @@ key-authenticated SSH, Pi `eth0` and the NVMe mount were verified November 17,
 Check the workstation route and existing profile first:
 
 ```bash
-cd /home/dana/dev/AGX
+cd ~/dev/ANGI
 ip route get 10.78.0.2
 nmcli -f GENERAL.STATE,GENERAL.CONNECTION,IP4.ADDRESS device show enp1s0
 ```

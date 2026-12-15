@@ -220,20 +220,20 @@ class KnowledgeTests(unittest.TestCase):
         return {row["summary"] for row in self.nodes(kind="person") if not row["key"].startswith("hub:")}
 
     def test_who_am_i_in_a_new_chat_is_answered_from_memory(self):
-        graph_capture.chat_turn(self.state, "ses_1", "my name is dana martinelli and i live in pittsburgh", "Nice to meet you, Dana!")
+        graph_capture.chat_turn(self.state, "ses_1", "my name is alex example and i live in london", "Nice to meet you, Alex!")
         text = graph_recall.for_prompt(self.state, "chat", "who am I?", exclude=("conversation", "ses_2"))
         self.assertIn("About the user", text)
-        self.assertIn("The user's name is Dana Martinelli.", text)
-        self.assertIn("The user lives in Pittsburgh.", text)
+        self.assertIn("The user's name is Alex Example.", text)
+        self.assertIn("The user lives in London.", text)
 
     def test_core_memory_does_not_depend_on_the_question_or_a_small_budget(self):
-        graph_capture.chat_turn(self.state, "ses_1", "My name is Dana.", "hi")
+        graph_capture.chat_turn(self.state, "ses_1", "My name is Alex.", "hi")
         for query in ("", "completely unrelated tailscale question"):
-            self.assertIn("name is Dana", graph_recall.for_prompt(self.state, "chat", query, budget=graph_recall.SMALL_BUDGET))
+            self.assertIn("name is Alex", graph_recall.for_prompt(self.state, "chat", query, budget=graph_recall.SMALL_BUDGET))
 
     def test_facts_are_extracted_from_natural_sentences_and_questions_are_ignored(self):
         cases = {
-            "Hey Angi, call me Dana. I work at Acme as an engineer.": {"The user's name is Dana.", "The user works at Acme as an engineer."},
+            "Hey Angi, call me Alex. I work at Acme as an engineer.": {"The user's name is Alex.", "The user works at Acme as an engineer."},
             "My dog is named Rex. I prefer tabs over spaces!": {"The user's dog is named Rex.", "The user prefers tabs over spaces."},
             "I'm from Ohio": {"The user is from Ohio."},
             "who am I?": set(), "what is my name?": set(), "my code is broken": set(),
@@ -243,17 +243,17 @@ class KnowledgeTests(unittest.TestCase):
 
     def test_a_new_value_replaces_the_old_one_and_a_forgotten_value_stays_forgotten(self):
         graph_capture.chat_turn(self.state, "ses_1", "my name is Dan", "ok")
-        graph_capture.chat_turn(self.state, "ses_2", "actually my name is Dana", "ok")
-        self.assertEqual(self.person(), {"The user's name is Dana."})
+        graph_capture.chat_turn(self.state, "ses_2", "actually my name is Alex", "ok")
+        self.assertEqual(self.person(), {"The user's name is Alex."})
         node = next(row["id"] for row in self.nodes(kind="person") if row["name"] == "Name")
         knowledge.request(self.state, ["forget", str(node)])
-        graph_capture.chat_turn(self.state, "ses_3", "my name is Dana", "ok")
+        graph_capture.chat_turn(self.state, "ses_3", "my name is Alex", "ok")
         self.assertEqual(self.person(), set())
         graph_capture.chat_turn(self.state, "ses_4", "my name is Danielle", "ok")
         self.assertEqual(self.person(), {"The user's name is Danielle."})
 
     def test_facts_hang_off_a_you_node_and_link_back_to_the_chat(self):
-        graph_capture.chat_turn(self.state, "ses_1", "my name is Dana and I live in Pittsburgh", "hi")
+        graph_capture.chat_turn(self.state, "ses_1", "my name is Alex and I live in London", "hi")
         with graph.open_graph(self.state) as store:
             you = store.find("person", "hub:you")
             facts = {link["name"] for link in store.links(you)}
@@ -268,10 +268,10 @@ class KnowledgeTests(unittest.TestCase):
 
     def test_facts_told_before_this_version_are_found_once(self):
         with graph.open_graph(self.state) as store:
-            node = store.upsert("conversation", "ses_old", "my name is dana martinelli and i live in pittsburgh", "", "chat")
-            store.event(node, "You: my name is dana martinelli and i live in pittsburgh")
+            node = store.upsert("conversation", "ses_old", "my name is alex example and i live in london", "", "chat")
+            store.event(node, "You: my name is alex example and i live in london")
         text = graph_recall.for_prompt(self.state, "chat", "who am i")
-        self.assertIn("Dana Martinelli", text)
+        self.assertIn("Alex Example", text)
         self.assertEqual(len([row for row in self.nodes(kind="person") if row["name"] == "Name"]), 1)
         graph_recall.for_prompt(self.state, "chat", "who am i")
         self.assertEqual(len([row for row in self.nodes(kind="person") if row["name"] == "Name"]), 1)

@@ -216,7 +216,7 @@ AGX_SSH_HOST=root@10.78.0.2 AGX_SSH_HOST_KEY_ALIAS=10.77.0.2 make agent-sdk
 AGX_SSH_HOST=root@10.78.0.2 AGX_SSH_HOST_KEY_ALIAS=10.77.0.2 make deploy-agent
 ```
 
-`AGX_DEV_USER` defaults to `dana`. Provisioning preserves an existing source
+`AGX_DEV_USER` defaults to `developer`. Provisioning preserves an existing source
 workspace. The runtime is Herdr 0.9.5, verified against its published ARM64
 release digest; deployments retain versioned releases on NVMe. The image
 package `agx-agent` includes the launcher, Python modules, Herdr and root

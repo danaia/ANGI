@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn caches_are_low_risk_but_databases_and_backups_override_the_location() {
         assert_eq!(
-            assess(Path::new("/home/dana/.cache/mesa_shader_cache/index")).level,
+            assess(Path::new("/home/developer/.cache/mesa_shader_cache/index")).level,
             0
         );
         assert_eq!(
@@ -101,15 +101,15 @@ mod tests {
             0
         );
         assert_eq!(
-            assess(Path::new("/home/dana/.cache/session.sqlite")).level,
+            assess(Path::new("/home/developer/.cache/session.sqlite")).level,
             2
         );
         assert_eq!(
-            assess(Path::new("/home/dana/.cache/session.sqlite-wal")).level,
+            assess(Path::new("/home/developer/.cache/session.sqlite-wal")).level,
             2
         );
         assert_eq!(
-            assess(Path::new("/home/dana/Downloads/backup.zip")).level,
+            assess(Path::new("/home/developer/Downloads/backup.zip")).level,
             2
         );
     }
@@ -117,16 +117,16 @@ mod tests {
     #[test]
     fn original_files_are_high_risk_and_unknown_downloads_are_medium() {
         for path in [
-            "/home/dana/Documents/notes.pdf",
-            "/home/dana/Pictures/photo.jpg",
+            "/home/developer/Documents/notes.pdf",
+            "/home/developer/Pictures/photo.jpg",
             "/var/lib/agx-data/angi-dev/source.rs",
-            "/home/dana/Downloads/records.CSV",
+            "/home/developer/Downloads/records.CSV",
         ] {
             let risk = assess(Path::new(path));
             assert_eq!(risk.level, 2);
             assert!(!risk.reason.is_empty());
         }
-        let risk = assess(Path::new("/home/dana/Downloads/archive.zip"));
+        let risk = assess(Path::new("/home/developer/Downloads/archive.zip"));
         assert_eq!(risk.level, 1);
         assert_eq!(risk.label, "Medium risk");
     }

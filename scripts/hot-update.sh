@@ -20,14 +20,14 @@
 # AGX_SSH_KNOWN_HOSTS at the install directory's known_hosts. Do not close the Ethernet link that
 # this connection uses (Settings > Security) while it runs.
 #
-# Build machine: AGX_BUILD_HOST (default "dana"), AGX_BUILD_TREE (default angi-build/mini-s,
+# Build machine: AGX_BUILD_HOST (default "angi-build"), AGX_BUILD_TREE (default angi-build/mini-s,
 # relative to its home), AGX_BOARD (default beelink-mini-s). The tree must already have been built
 # once (make build), so the Buildroot output, toolchain and vendored crates exist.
 set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
-BUILD_HOST=${AGX_BUILD_HOST:-dana}
+BUILD_HOST=${AGX_BUILD_HOST:-angi-build}
 BUILD_TREE=${AGX_BUILD_TREE:-angi-build/mini-s}
 BOARD=${AGX_BOARD:-beelink-mini-s}
 DEVICE=${AGX_SSH_HOST:?set AGX_SSH_HOST, for example root@10.78.0.2}

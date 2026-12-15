@@ -338,8 +338,8 @@ mod tests {
     #[test]
     fn paths_are_percent_encoded_byte_for_byte() {
         assert_eq!(
-            file_uri(Path::new("/home/dana/my game/index.html")),
-            "file:///home/dana/my%20game/index.html"
+            file_uri(Path::new("/home/developer/my game/index.html")),
+            "file:///home/developer/my%20game/index.html"
         );
         assert_eq!(
             file_uri(Path::new("/a/b#c?d%e/é.html")),

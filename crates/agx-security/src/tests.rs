@@ -71,7 +71,7 @@ fn opening_one_link_leaves_the_other_and_persists() {
 #[test]
 fn arp_parsing_keeps_only_resolved_neighbors() {
     let table = "IP address       HW type     Flags       HW address            Mask     Device\n\
-10.78.0.2        0x1         0x2         7c:83:34:b3:6d:35     *        enp1s0\n\
+10.78.0.2        0x1         0x2         02:00:00:00:00:35     *        enp1s0\n\
 10.78.0.9        0x1         0x0         00:00:00:00:00:00     *        enp1s0\n\
 192.168.1.1      0x1         0x2         aa:bb:cc:dd:ee:ff     *        wlo1\n";
     assert_eq!(
@@ -82,7 +82,7 @@ fn arp_parsing_keeps_only_resolved_neighbors() {
 
 #[test]
 fn a_request_to_open_never_prints_its_password() {
-    let request = crate::Request::Open { kind: Kind::Ethernet, username: "dana".into(), password: "secret".to_owned().into() };
+    let request = crate::Request::Open { kind: Kind::Ethernet, username: "developer".into(), password: "secret".to_owned().into() };
     let json = serde_json::to_string(&request).unwrap();
     assert!(json.contains(r#""op":"open""#) && json.contains(r#""kind":"ethernet""#));
 }

@@ -200,7 +200,7 @@ The graphical desktop was originally scheduled after the headless MVP. At the us
 - GPU rendering: FemtoVG on the Pi's V3D through Mesa/EGL/GBM, with explicit renderer selection (no silent software fallback) and `/etc/agx/gui.env` options for output and mode. Pointer hover and drag avoid layout rebuilds via persistent scene models. Custom directional cursors with a `--cursor-preview` mode.
 - Deployment and safety tooling: `make deploy-gui` (SSH, NVMe-backed runtime so the 256 MiB SD root is not filled), `package-gui-runtime.py`, `install-gui-login-sd.sh`, `repair-gui-boot.sh`, `check-gpu.c`, `test-gui-runtime.py`; Buildroot options for the graphical runtime and display overlay.
 
-**Verified on the Pi:** a headless GPU check (as root and as `dana`, November 16, 2026) created an EGL 1.5 / OpenGL ES 3.1 context on Broadcom V3D 7.1.10.2 with Mesa 26.1.8. Window-manager and key-map logic have unit tests. This verifies driver and context initialization only.
+**Verified on the Pi:** a headless GPU check (as root and as `developer`, November 16, 2026) created an EGL 1.5 / OpenGL ES 3.1 context on Broadcom V3D 7.1.10.2 with Mesa 26.1.8. Window-manager and key-map logic have unit tests. This verifies driver and context initialization only.
 
 **Not verified — do not report as passed:**
 

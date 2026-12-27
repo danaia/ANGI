@@ -62,6 +62,28 @@ class VerifiedBuild(unittest.TestCase):
         self.assertFalse((self.run / "report.json").exists())
         self.assertFalse((self.run / "runner-test.json").exists())
 
+    def test_os_direct_review_uses_one_check_without_running_a_second_command(self):
+        (self.run / "run.json").write_text('{"mode":"os","harness":"hermes"}')
+        self.assertEqual(self.command("builder", "build", ["--review-only"]), 0)
+        with patch("swarm_checks.run_check") as run_check:
+            tick(self.run, self.root)
+            tick(self.run, self.root)
+            run_check.assert_not_called()
+        build = load(self.run / "builder-build.json")
+        report = load(self.run / "report.json")
+        self.assertEqual(report["verification"]["logs"], [build["log"]])
+        self.assertEqual(report["verification"]["revision"], build["revision"])
+        self.assertIn("live behavior still needs its own evidence", report["summary"])
+
+    def test_os_direct_review_rejects_stale_source_and_is_unavailable_to_projects(self):
+        with self.assertRaisesRegex(ValueError, "Only the OS swarm builder"):
+            self.command("builder", "build", ["--review-only"])
+        (self.run / "run.json").write_text('{"mode":"os","harness":"opencode"}')
+        self.assertEqual(self.command("builder", "build", ["--review-only"]), 0)
+        (self.root / "src").write_text("new revision")
+        tick(self.run, self.root)
+        self.assertFalse((self.run / "report.json").exists())
+
     def build_preview(self):
         source = "from pathlib import Path; Path('dist').mkdir(exist_ok=True); Path('dist/index.html').write_text('Queue')"
         self.assertEqual(self.command("builder", "build", ["--preview", "dist", "--expect", "Queue"], source), 0)

@@ -29,6 +29,8 @@ import { CacheDialog } from "cache-dialog.slint";
 import { MemoryProcesses, ProcessRow, MemoryProcessDialog } from "memory-processes.slint";
 export { MemoryProcesses, ProcessRow }
 export { StorageView, StorageCell, StorageTrashRow }
+import { CodeLine, MarkdownBlock } from "agent-markdown.slint";
+export { CodeLine, MarkdownBlock }
 import { AgentPanel, AgentAngi, AgentChat, AgentHistory, AgentProviders, AgentScope, AgentVoice, CardModels, ChatMessage, HistoryEntry } from "agent.slint";
 export { AgentAngi, AgentChat, AgentHistory, AgentProviders, AgentScope, AgentVoice, CardModels, ChatMessage, HistoryEntry }
 import { AgentKnowledge, KnowledgeNode, KnowledgeLink, KnowledgeEvent, KnowledgeUse, KnowledgeDetail } from "agent.slint";
@@ -240,7 +242,7 @@ export component AppWindow inherits Window {
     in property <string> mod-name: "Super";
     in property <bool> windowed-mode: true;
     property <bool> mode-tip: false;
-    property <bool> top-bar-black: false;
+    property <bool> top-bar-translucent: false;
     in property <string> clock: "";
     in property <string> date: "";
     in property <string> toast: "";
@@ -432,20 +434,20 @@ export component AppWindow inherits Window {
 
         }
 
-        // Top bar (hidden while a window is fullscreen): a `surface` pill with a faint stroke, holding
-        // apps, workspaces and layout on the left, the clock in the middle and status on the right.
+        // Hide the top bar while a window is fullscreen.
         if !root.screen-full: top-bar := Rectangle {
             x: Theme.gap-out;
             y: 12px;
             width: parent.width - 2 * Theme.gap-out;
             height: 44px;
             border-radius: self.height / 2;
-            background: Theme.surface;
+            background: root.top-bar-translucent ? Theme.surface-translucent : Theme.top-bar-surface;
             border-width: Theme.stroke-hair;
             border-color: Theme.line;
             HeaderInput {
                 pointer-moved(x, y) => { root.track-cursor(x, y); }
                 context-menu(x, y) => { root.workspace-menu(-1, x, y); }
+                double-clicked => { root.top-bar-translucent = !root.top-bar-translucent; }
             }
             HorizontalLayout {
                 padding: 4px;

@@ -142,6 +142,10 @@ def main():
     if args[:1] == ["check"]:
         from swarm_checks import check
         raise SystemExit(check(args[1:]))
+    if args[:1] == ["desktop-style"]:
+        from desktop_style import run
+        run(args[1:])
+        return
     if args[:1] == ["verify"] and len(args) >= 2:
         from swarm_checks import verify
         verify(" ".join(args[1:]))

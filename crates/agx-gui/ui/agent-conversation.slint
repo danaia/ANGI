@@ -109,13 +109,10 @@ component AgentComposer inherits Rectangle {
     forward-focus: input;
     changed active => { if (root.active) { input.focus(); } }
     changed focus-request => { if (root.active) { input.focus(); } }
-    // A finished dictation joins what is already typed, ready to edit before sending.
+    // The controller appends dictation to the draft that started it.
     property <int> voice-serial: AgentVoice.serial;
     changed voice-serial => {
-        if (root.active && AgentVoice.transcript != "") {
-            root.draft = root.draft == "" ? AgentVoice.transcript : root.draft + " " + AgentVoice.transcript;
-            input.focus();
-        }
+        if (root.active) { input.focus(); }
     }
     init => { if (root.active) { input.focus(); } }
     border-radius: Theme.radius-md; border-width: 1px;
@@ -220,7 +217,7 @@ component AgentComposer inherits Rectangle {
                     label: AgentVoice.state == "listening" ? "Stop and transcribe" : "Speak your message";
                     icon: Icons.mic; icon-only: true;
                     highlighted: AgentVoice.state == "listening";
-                    enabled: AgentVoice.state != "transcribing" && (!root.chatting || !AgentChat.busy);
+                    enabled: AgentVoice.state == "listening" || (AgentVoice.state == "idle" && (!root.chatting || !AgentChat.busy));
                     pointer-moved(x, y) => { root.pointer-moved(x, y); }
                     activated => { mic-dwell.dismiss(); AgentVoice.toggle(); }
                 }

@@ -5,10 +5,12 @@ credential. Two engines: OpenAI Whisper in the cloud (needs an OpenAI API key; a
 lacks the audio permission), or a Whisper model on the device (`voice_local`, `voice_models`).
 The first transcription has no engine, so it reports `choose-engine` and the desktop offers both.
 """
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
 import secrets
+import time
 import urllib.error
 import urllib.request
 
@@ -120,17 +122,29 @@ def transcribe_cloud(audio):
     boundary, body = multipart(audio)
     request = urllib.request.Request(ENDPOINT, data=body, headers={
         "Authorization": "Bearer " + key, "Content-Type": "multipart/form-data; boundary=" + boundary})
-    try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return json.load(response).get("text", "").strip()
-    except urllib.error.HTTPError as error:
-        if error.code in (401, 403):
-            raise VoiceError("OpenAI did not accept the API key. Enter a new one.", "needs-key") from None
-        if error.code == 429:
-            raise VoiceError("OpenAI is limiting voice requests right now. Try again in a moment.") from None
-        raise VoiceError("OpenAI could not transcribe that recording.") from None
-    except (OSError, ValueError):
-        raise VoiceError("Could not reach OpenAI. Check the network and try again.", "network") from None
+    # Retry the same recording once if the connection fails or the service is temporarily unavailable.
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                answer = json.load(response)
+                if not isinstance(answer, dict) or not isinstance(answer.get("text"), str):
+                    raise ValueError("Missing transcription")
+                return answer["text"].strip()
+        except urllib.error.HTTPError as error:
+            status = error.code
+            error.close()
+            if status in (401, 403):
+                raise VoiceError("OpenAI did not accept the API key. Enter a new one.", "needs-key") from None
+            if status == 429:
+                raise VoiceError("OpenAI is limiting voice requests right now. Try again in a moment.") from None
+            if status not in (500, 502, 503, 504) or attempt:
+                raise VoiceError("OpenAI could not transcribe that recording.") from None
+        except (OSError, HTTPException):
+            if attempt:
+                raise VoiceError("Could not reach OpenAI. Check the network and try again.", "network") from None
+        except ValueError:
+            raise VoiceError("OpenAI returned an unreadable transcription. Try again.") from None
+        time.sleep(1)
 
 
 def transcribe(audio):

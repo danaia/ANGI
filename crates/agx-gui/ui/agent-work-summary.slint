@@ -1,3 +1,4 @@
+import { MarkdownBlock, MarkdownView } from "agent-markdown.slint";
 import { Theme } from "data.slint";
 import { ScrollView } from "std-widgets.slint";
 import { AgentButton, AgentText } from "agent-controls.slint";
@@ -6,6 +7,7 @@ export struct WorkResource { label: string, path: string }
 export struct WorkRecord {
     mode: string, title: string, brief: string, summary: string, summary-label: string,
     resources: [WorkResource],
+    markdown: [MarkdownBlock],
 }
 
 export global AgentWork {
@@ -40,10 +42,11 @@ export component WorkSummary inherits ScrollView {
             text: AgentWork.record.summary-label == "" ? "Outcome" : AgentWork.record.summary-label;
             font-size: Theme.text-body; font-weight: 600;
         }
-        AgentText {
-            text: AgentWork.record.summary == "" ? "No outcome was recorded for this run." : AgentWork.record.summary;
+        if AgentWork.record.summary == "": AgentText {
+            text: "No outcome was recorded for this run.";
             font-size: Theme.text-body; color: Theme.ink; wrap: word-wrap;
         }
+        if AgentWork.record.summary != "": MarkdownView { blocks: AgentWork.record.markdown; }
         if AgentWork.record.resources.length > 0: VerticalLayout {
             spacing: 8px; alignment: start;
             AgentText { text: "Resources"; font-size: Theme.text-body; font-weight: 600; }

@@ -63,6 +63,7 @@ define AGX_WAYLAND_INSTALL_SESSION
 	$(INSTALL) -D -m 0755 $(AGX_WAYLAND_PKGDIR)/angi-wayland $(TARGET_DIR)/usr/bin/angi-wayland
 	$(INSTALL) -D -m 0755 $(AGX_WAYLAND_PKGDIR)/agx-wayland-shell $(TARGET_DIR)/usr/libexec/agx-wayland-shell
 	$(INSTALL) -D -m 0644 $(AGX_WAYLAND_PKGDIR)/weston.ini $(TARGET_DIR)/usr/share/agx/wayland/weston.ini
+	$(INSTALL) -D -m 0644 $(BR2_EXTERNAL_AGX_PATH)/../yocto/meta-angi/recipes-core/psplash/files/psplash-angi.png $(TARGET_DIR)/usr/share/agx/wayland/angi-background.png
 	sh $(AGX_WAYLAND_PKGDIR)/install-cursors.sh $(@D)/$(AGX_WAYLAND_CURSOR_SOURCE) $(TARGET_DIR)
 endef
 AGX_WAYLAND_POST_INSTALL_TARGET_HOOKS += AGX_WAYLAND_INSTALL_SESSION

@@ -31,14 +31,16 @@ checkout. Use its shared Slint components from Agent Angi's OS and Project toggl
 
 ## The loop
 
-1. Edit the source in the checkout. Keep changes small and reviewable.
-2. Skip `angi-build gui-test` for UI work (layout, colours, text, click or toggle behaviour). It compiles a
-   separate unoptimized test build with its own cache, which takes ten minutes or more on the Pi and
-   proves nothing the release build and a look at the screen do not. Run it only for changes to
-   non-UI logic that existing tests cover, or when the user asks.
-3. Run `angi-update gui`. It builds the release desktop (incremental, so repeat runs are fast),
-   records the release with its exact source, and switches `/usr/bin/agx-gui` to it atomically.
-   It prints the new and the previous release.
+1. When an install is requested, check `angi-update status` before building. If `can_install` is false,
+   report the reason and stop the install path. A source check can still support review.
+2. Edit the source in the checkout. For a small change going to review, use
+   `agent check build --review-only -- angi-build gui-check` from the OS swarm builder, or
+   `angi-build gui-check` outside a swarm. Use a focused `angi-build gui-test FILTER` when an
+   existing test covers the affected behavior or the user asks. A GUI check alone leaves visual
+   and interaction verification pending.
+3. When deploying, run `angi-update gui` once for the final revision. It builds only the desktop,
+   reuses cached Cargo artifacts, records its exact source, and switches `/usr/bin/agx-gui`
+   atomically. Skip a separate preflight compile if the release build provides the needed check.
 4. Write your report for the user now (what changed, the release installed, what you could not
    verify), then run `angi-update refresh` as your **last action**. It loads the new release into
    the running desktop three seconds later, which closes ANGI's terminals and browser sessions,
@@ -65,10 +67,9 @@ checkout. Use its shared Slint components from Agent Angi's OS and Project toggl
   wholesale. The checkout holds the desktop's current source. Each installed release's exact source
   is also kept as `refs/angi/<release>` for recovery.
 - Do not run `cargo clean` or start two builds at once; both slow everything down.
-- Finish all your edits before running `angi-update gui`; it refuses a build whose source changed
-  while it ran. A UI change builds in about a minute, but the first build after a dependency change takes about fourteen, so give the command a timeout of at least ten
-  minutes and never interrupt it: a build cut off partway damages the incremental cache. If the
-  linker reports undefined references, `angi-update` discards the cache and retries once by itself.
+- Finish all edits before running `angi-update gui`. The updater checks that the source stays stable
+  throughout the build. Keep the command running through its exit status, including any cache
+  recovery. An interrupted build can leave incomplete incremental objects.
 
 ## Verify and report
 

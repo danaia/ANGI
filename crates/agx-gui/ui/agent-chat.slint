@@ -1,3 +1,4 @@
+import { MarkdownBlock, MarkdownView } from "agent-markdown.slint";
 import { Theme } from "data.slint";
 import { AngiMark } from "agent-controls.slint";
 import { AttachmentTile, ChatAttachment } from "agent-attachments.slint";
@@ -8,6 +9,7 @@ export struct ChatMessage {
     mine: bool,
     text: string,
     failed: bool,
+    markdown: [MarkdownBlock],
     attachments: [ChatAttachment],
 }
 
@@ -85,10 +87,11 @@ component ChatTurn inherits VerticalLayout {
                 vertical-alignment: center;
             }
         }
-        MessageText {
+        if root.message.failed: MessageText {
             text: root.message.text;
-            color: root.message.failed ? Theme.danger : Theme.ink;
+            color: Theme.danger;
         }
+        if !root.message.failed: MarkdownView { blocks: root.message.markdown; }
     }
 }
 

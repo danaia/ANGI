@@ -35,6 +35,7 @@ mod agent_providers;
 mod agent_swarm;
 mod swarm_question;
 mod agent_voice;
+mod agent_markdown;
 mod app;
 mod build_notice;
 mod cpu_temperature;

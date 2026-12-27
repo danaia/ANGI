@@ -91,8 +91,21 @@ class EngineTests(Base):
         voice.save_key("sk-" + "d" * 30)
         def send(request, timeout):
             raise OSError("down")
-        with patch.object(voice.urllib.request, "urlopen", send):
+        with patch.object(voice.urllib.request, "urlopen", side_effect=send) as request, patch.object(voice.time, "sleep"):
             self.assertEqual(voice.run(["transcribe"], io.BytesIO(b"RIFFdata"))["code"], "network")
+            self.assertEqual(request.call_count, 2)
+
+    def test_a_temporary_failure_retries_the_same_recording_and_the_next_capture_is_fresh(self):
+        voice.save_key("sk-" + "f" * 30)
+        responses = [refuse(503), Reply(b'{"text":"first"}'), Reply(b'{"text":"second"}')]
+        with patch.object(voice.urllib.request, "urlopen", side_effect=responses) as request, patch.object(voice.time, "sleep"):
+            self.assertEqual(voice.transcribe(b"RIFFfirst"), {"text": "first"})
+            self.assertEqual(voice.transcribe(b"RIFFsecond"), {"text": "second"})
+        first, retry, second = [call.args[0].data for call in request.call_args_list]
+        self.assertEqual(first, retry)
+        self.assertIn(b"RIFFsecond", second)
+        self.assertNotIn(b"RIFFfirst", second)
+
 
 
 class ModelTests(Base):
@@ -163,13 +176,15 @@ class LocalTests(Base):
         fake = {"id": "fake", "name": "Fake", "file": "ggml-fake.bin", "size": len(data), "need_gb": 1, "seconds": 1,
                 "sha256": hashlib.sha256(data).hexdigest(), "quality": ""}
         program = Path(self.directory.name) / "whisper-cli"
-        program.write_text("#!/bin/sh\necho ' [BLANK_AUDIO] hello   local world '\n")
+        program.write_text("#!/bin/sh\n[ \"$4 $5 $6 $7\" = \"- -otxt -of -\" ] || exit 1\nprintf ' [BLANK_AUDIO]  '; cat\n")
         program.chmod(program.stat().st_mode | stat.S_IXUSR)
         with patch.object(voice_models, "MODELS", [fake]), patch.dict(os.environ, {"ANGI_WHISPER_CLI": str(program)}):
             voice_models.directory().mkdir(parents=True)
             voice_models.path(fake).write_bytes(data)
             self.assertEqual(voice.run(["choose", "local", "fake"], None), {"engine": "local"})
-            self.assertEqual(voice.run(["transcribe"], io.BytesIO(b"RIFFdata")), {"text": "hello local world"})
+            for word in ("first", "second", "third"):
+                audio = io.BytesIO(f"RIFF   {word}".encode())
+                self.assertEqual(voice.run(["transcribe"], audio), {"text": f"RIFF {word}"})
 
     def test_a_missing_binary_is_reported_plainly(self):
         fake = {"id": "fake", "name": "Fake", "file": "ggml-fake.bin", "size": 1, "need_gb": 1, "seconds": 1, "sha256": "", "quality": ""}

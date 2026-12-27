@@ -43,6 +43,7 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
             controls.global::<crate::Theme>().set_dark(_dark);
         }
     });
+    let _theme_overrides = crate::appearance::watch_theme_overrides(&ui);
     ui.global::<Sys>().set_mode_note(
         if wayland_shell {
             "Native Wayland session"

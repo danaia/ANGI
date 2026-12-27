@@ -2,8 +2,10 @@
 
 use std::{
     collections::BTreeSet,
+    ffi::CStr,
     fs,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    ptr,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -67,6 +69,11 @@ const VNC: Profile = Profile {
     reason: "A VNC-range port is bound beyond loopback.",
 };
 
+const VNC_TAILSCALE: Profile = Profile {
+    score: 45,
+    reason: "A VNC-range port is bound to a Tailscale interface address.",
+};
+
 const INCOMPLETE: Profile = Profile {
     score: -1,
     reason: "Some local socket information is unavailable.",
@@ -87,7 +94,7 @@ impl Binding {
         }
     }
 
-    fn finding(self) -> Profile {
+    fn finding(self, tailscale: &BTreeSet<IpAddr>) -> Profile {
         let scope = self.scope();
         if matches!(scope, Scope::Loopback) {
             return LOCAL;
@@ -97,6 +104,7 @@ impl Binding {
                 21 | 23 => return LEGACY,
                 22 if matches!(scope, Scope::AllIpv4 | Scope::AllIpv6) => return SSH_WILDCARD,
                 22 => return SSH,
+                5900..=5999 if tailscale.contains(&self.socket.ip()) => return VNC_TAILSCALE,
                 5900..=5999 => return VNC,
                 _ => {}
             }
@@ -127,14 +135,59 @@ pub(super) fn collect() -> Profile {
         }
     }
     if complete {
+        let tailscale = tailscale_addresses();
         bindings
             .into_iter()
-            .map(Binding::finding)
+            .map(|binding| binding.finding(&tailscale))
             .max_by_key(|profile| profile.score)
             .unwrap_or(LOCAL)
     } else {
         INCOMPLETE
     }
+}
+
+// Use assigned interface addresses so a LAN listener is never classified by its
+// port number or by the appearance of its IP address alone.
+fn tailscale_addresses() -> BTreeSet<IpAddr> {
+    let mut addresses = BTreeSet::new();
+    let mut first = ptr::null_mut();
+    // SAFETY: getifaddrs owns the allocated list until freeifaddrs. Each
+    // non-null sockaddr has the layout indicated by its address family.
+    unsafe {
+        if libc::getifaddrs(&mut first) != 0 {
+            return addresses;
+        }
+        let mut current = first;
+        while let Some(interface) = current.as_ref() {
+            current = interface.ifa_next;
+            if interface.ifa_name.is_null()
+                || interface.ifa_addr.is_null()
+                || interface.ifa_flags & libc::IFF_UP as u32 == 0
+                || CStr::from_ptr(interface.ifa_name).to_bytes() != b"tailscale0"
+            {
+                continue;
+            }
+            match i32::from((*interface.ifa_addr).sa_family) {
+                libc::AF_INET => {
+                    let socket = &*(interface.ifa_addr.cast::<libc::sockaddr_in>());
+                    let bytes = socket.sin_addr.s_addr.to_ne_bytes();
+                    if bytes[0] == 100 && (64..=127).contains(&bytes[1]) {
+                        addresses.insert(Ipv4Addr::from(bytes).into());
+                    }
+                }
+                libc::AF_INET6 => {
+                    let socket = &*(interface.ifa_addr.cast::<libc::sockaddr_in6>());
+                    let bytes = socket.sin6_addr.s6_addr;
+                    if bytes[..6] == [0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0] {
+                        addresses.insert(Ipv6Addr::from(bytes).into());
+                    }
+                }
+                _ => {}
+            }
+        }
+        libc::freeifaddrs(first);
+    }
+    addresses
 }
 
 fn parse_table(
@@ -209,14 +262,33 @@ mod tests {
         );
         assert!(parse_table(&table, Transport::Tcp, false, &mut bindings));
         assert_eq!(bindings.len(), 2);
-        let mut scores = bindings.into_iter().map(|binding| binding.finding().score);
+        let mut scores = bindings
+            .into_iter()
+            .map(|binding| binding.finding(&BTreeSet::new()).score);
         assert_eq!(scores.next(), Some(30));
         assert_eq!(scores.next(), Some(0));
         let restricted = Binding {
             socket: "10.78.0.2:22".parse().unwrap(),
             transport: Transport::Tcp,
         };
-        assert_eq!(restricted.finding().score, 15);
+        assert_eq!(restricted.finding(&BTreeSet::new()).score, 15);
+    }
+
+    #[test]
+    fn vnc_on_an_assigned_tailscale_address_is_scored_separately() {
+        let tailscale = BTreeSet::from(["100.86.26.91".parse().unwrap()]);
+        for (ip, score) in [
+            ("100.86.26.91", 45),
+            ("100.86.26.92", 75),
+            ("0.0.0.0", 75),
+            ("192.168.1.10", 75),
+        ] {
+            let binding = Binding {
+                socket: SocketAddr::new(ip.parse().unwrap(), 5900),
+                transport: Transport::Tcp,
+            };
+            assert_eq!(binding.finding(&tailscale).score, score);
+        }
     }
 
     #[test]
@@ -230,7 +302,7 @@ mod tests {
         ));
         let binding = bindings.first().unwrap();
         assert_eq!(binding.socket, "[::]:5900".parse().unwrap());
-        assert_eq!(binding.finding().score, 75);
+        assert_eq!(binding.finding(&BTreeSet::new()).score, 75);
         assert!(parse_table(
             "sl local_address rem_address st\n0: 00000000:0035 00000000:0000 07\n1: 00000000:1000 00000000:007B 01\n",
             Transport::Udp,

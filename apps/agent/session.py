@@ -32,7 +32,7 @@ def configure():
         config.write_text((ASSETS / "herdr.toml").read_text())
     # Herdr 0.9.5 hard-codes ~/.config/opencode for installation. Give only
     # that installer a private HOME pointing back to OpenCode's real XDG store.
-    opencode_config = Path(os.environ["XDG_CONFIG_HOME"]) / "opencode"
+    opencode_config = Path(os.environ["XDG_CONFIG_HOME"]).resolve() / "opencode"
     opencode_config.mkdir(parents=True, exist_ok=True)
     installer_home = Path(os.environ["TMPDIR"]) / "herdr-installer"
     (installer_home / ".config").mkdir(parents=True, exist_ok=True)
@@ -72,6 +72,7 @@ def start_server(name, run):
 
 def role_config(project=None, memory="", plan=None, *, opencode=True):
     """Agent profiles for a run: the operating system when project is None, else that project folder."""
+    from os_workflow import INSTRUCTIONS
     from swarm_questions import desktop_available
 
     state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "angi-swarm"
@@ -91,6 +92,8 @@ def role_config(project=None, memory="", plan=None, *, opencode=True):
             profiles[f"angi-{role}"]["permission"]["question"] = "deny"
         if role in choices:
             profiles[f"angi-{role}"]["model"] = choices[role]
+        if project is None:
+            profiles[f"angi-{role}"]["prompt"] += "\n\n" + INSTRUCTIONS[role]
         if plan:
             instructions = {
                 "orchestrator": "Dispatch the builder once and end your turn. The fixed acceptance plan owns verification.",
@@ -119,6 +122,8 @@ def opencode_config(profiles):
     config = {"agent": profiles, "share": "disabled", "autoupdate": False,
               "plugin": [(ASSETS / "profiles/compaction-memory.js").as_uri()]}
     service = active()
+    if service:
+        config["enabled_providers"] = [service]
     local = {"apple": apple_config, "lmstudio": lmstudio_config}.get(service)
     provider = local() if local else {}
     if provider:
@@ -191,8 +196,7 @@ def launch(state, brief, project=None):
         if harness == "pi" and project is None:
             import pi_os_workflow
 
-            profiles["angi-builder"]["prompt"] += "\n\n" + pi_os_workflow.prompt(workdir, brief)
-            profiles["angi-tester"]["prompt"] = pi_os_workflow.TESTER + "\n\n" + scope_text()
+            profiles["angi-builder"]["prompt"] += pi_os_workflow.source_entries(workdir, brief)
         for role in ROLES:
             (run / f"{role}-profile.md").write_text(profiles[f"angi-{role}"]["prompt"])
     start_server(name, run)

@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+SOURCE=${AGX_RUST_PACKAGE_SOURCE:-"$ROOT"}
 STAGE=${AGX_RUST_PACKAGE_STAGE:-"$ROOT/.cache/agx-package"}
 mkdir -p "$STAGE/.cargo"
-rsync -a --delete --delete-excluded --exclude='target/' "$ROOT/crates/" "$STAGE/crates/"
-install -m 644 "$ROOT/Cargo.toml" "$ROOT/Cargo.lock" "$ROOT/rust-toolchain.toml" "$STAGE/"
-install -D -m 644 "$ROOT/brand/brand-bug.svg" "$STAGE/brand/brand-bug.svg"
+rsync -a --delete --delete-excluded --exclude='target/' "$SOURCE/crates/" "$STAGE/crates/"
+install -m 644 "$SOURCE/Cargo.toml" "$SOURCE/Cargo.lock" "$SOURCE/rust-toolchain.toml" "$STAGE/"
+install -D -m 644 "$SOURCE/brand/brand-bug.svg" "$STAGE/brand/brand-bug.svg"
 vendor_options=()
 if [[ ${1:-} == --desktop ]]; then
-    vendor_options+=(--sync "$ROOT/crates/agx-gui/Cargo.toml")
-    install -D -m 644 "$ROOT/apps/agent/apps.json" "$STAGE/apps/agent/apps.json"
-    install -m 644 "$ROOT/brand/brand-mark-text.svg" "$STAGE/brand/brand-mark-text.svg"
+    vendor_options+=(--sync "$SOURCE/crates/agx-gui/Cargo.toml")
+    install -D -m 644 "$SOURCE/brand/pebble-line/tokens.json" "$STAGE/brand/pebble-line/tokens.json"
+    install -D -m 644 "$SOURCE/apps/agent/apps.json" "$STAGE/apps/agent/apps.json"
+    install -m 644 "$SOURCE/brand/brand-mark-text.svg" "$STAGE/brand/brand-mark-text.svg"
 fi
-"$ROOT/scripts/cargo.sh" vendor --locked --versioned-dirs "${vendor_options[@]}" "$STAGE/vendor" > "$STAGE/.cargo/config.toml.tmp"
+"$ROOT/scripts/cargo.sh" vendor --locked --versioned-dirs --manifest-path "$SOURCE/Cargo.toml" \
+    "${vendor_options[@]}" "$STAGE/vendor" > "$STAGE/.cargo/config.toml.tmp"
 # Vendoring preserves archive modes. Packaged dependency sources must be readable by the build account.
 chmod -R a+rX -- "$STAGE/vendor"
 python3 - "$STAGE" <<'PY'

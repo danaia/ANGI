@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import tempfile
 
 from voice_models import find, installed, path
 
@@ -44,15 +43,13 @@ def transcribe(audio, model_id):
     if not installed(model):
         raise LocalError("That speech model is not downloaded yet.", "choose-engine")
     threads = str(max(1, min(os.cpu_count() or 1, 4)))
-    # whisper-cli reads a file, not standard input: a private temporary copy, removed straight after.
-    with tempfile.NamedTemporaryFile(prefix="voice.", suffix=".wav") as recording:
-        recording.write(audio)
-        recording.flush()
-        command = [str(program), "-m", str(path(model)), "-f", recording.name, "-nt", "-np", "-l", language(), "-ac", context(audio), "-t", threads]
-        try:
-            result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
-        except (OSError, subprocess.TimeoutExpired):
-            raise LocalError("Speech recognition did not finish. Try a shorter recording.") from None
+    # Whisper treats stdin as a stream and needs an explicit output format for stdout.
+    command = [str(program), "-m", str(path(model)), "-f", "-", "-otxt", "-of", "-",
+               "-nt", "-np", "-l", language(), "-ac", context(audio), "-t", threads]
+    try:
+        result = subprocess.run(command, input=audio, capture_output=True, timeout=300)
+    except (OSError, subprocess.TimeoutExpired):
+        raise LocalError("Speech recognition did not finish. Try a shorter recording.") from None
     if result.returncode != 0:
         raise LocalError("Speech recognition failed on this recording.")
     text = result.stdout.decode("utf8", "replace")

@@ -82,7 +82,7 @@ pub(super) fn is_installed(entry: &Entry) -> bool {
 }
 
 fn removable(package: &Package) -> bool {
-    !matches!(package.id.as_str(), "tailscale" | "steam")
+    !matches!(package.id.as_str(), "tailscale" | "steam" | "google-chrome")
 }
 
 /// Native packages stay above other compatible software, in catalog order.
@@ -140,10 +140,10 @@ impl App {
                 self.toast(ui, &format!("Open {} from an ANGI Wayland session.", package.name));
                 return;
             }
-            let program = if package.id == "steam" {
-                std::path::PathBuf::from("/usr/bin/steam")
-            } else {
-                crate::library::bin_directory().join(&package.launch)
+            let program = match package.id.as_str() {
+                "steam" => std::path::PathBuf::from("/usr/bin/steam"),
+                "google-chrome" => std::path::PathBuf::from("/usr/bin/google-chrome"),
+                _ => crate::library::bin_directory().join(&package.launch),
             };
             match Command::new(program).stdin(Stdio::null()).spawn() {
                 Ok(mut child) => {

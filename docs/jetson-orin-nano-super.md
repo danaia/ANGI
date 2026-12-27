@@ -298,6 +298,16 @@ on the same volume. Run `angi-build cli` and `angi-build gui-test` as that
 account to verify the native build path. Record the installed desktop's source
 before promoting a locally built desktop with the guarded updater.
 
+For live desktop iteration on the development Nano, run
+`./scripts/update-jetson-desktop.sh` on the workstation. It checks the Nano's
+release record and builds the desktop from its exact source using the cached
+NVMe toolchain. Add `--install` to install through the release guard, which
+checks that the device source and current release still match. Refresh the
+desktop after installation. If the same checkout was already built for review,
+use `--reuse --install` to verify and install that artifact without compiling
+again. Use `angi-update gui` for a native build when working away from the
+workstation. Run one build for a live edit.
+
 For workstation iteration, `AGX_JETSON_STORAGE=nvme ./scripts/build-yocto.sh
 desktop` builds only the desktop package against the cached target toolchain.
 The output under `output-orin-nano-super/nvme/desktop/` contains the ARM64 binary,

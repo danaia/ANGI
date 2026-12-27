@@ -15,8 +15,7 @@ export global AgentVoice {
     in-out property <int> seconds;
     // Why the microphone cannot be used, shown above the message box; "" when nothing is wrong.
     in-out property <string> alert;
-    // Each finished transcript raises the serial; the composer appends `transcript` once per serial.
-    in-out property <string> transcript;
+    // A transcript appended to the current mode asks its composer to take focus.
     in-out property <int> serial;
     out property <bool> busy: self.state != "idle";
     callback toggle();

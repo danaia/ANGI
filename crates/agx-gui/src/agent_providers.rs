@@ -1,7 +1,7 @@
 //! Provider setup transport; OpenCode alone owns OAuth credentials.
 use crate::{AgentProviders, App, AppWindow, CardModels, keymap::Cmd, wm::Kind};
 use serde_json::{Value, json};
-use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 use std::{cell::RefCell, io::{BufRead, BufReader, Write}, process::{Command, Stdio}, rc::Rc, sync::mpsc, time::{Duration, Instant}};
 
 pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> Timer {
@@ -38,6 +38,7 @@ pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> Timer {
             3 => json!({"action":"activate","provider":provider}),
             5 => json!({"action":"tailscale","provider":"lmstudio"}),
             6 => json!({"action":"lmstudio","provider":"lmstudio","address":value.as_str()}),
+            7 => json!({"action":"follow-chat-model","provider":provider,"enabled":value == "true"}),
             _ => return,
         };
         global.set_busy(true);
@@ -88,6 +89,9 @@ pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> Timer {
             if request["action"] == "overview" { continue; }
             if request["provider"].as_str() != Some(global.get_provider().as_str()) { continue; }
             global.set_busy(false);
+            if let Some(enabled) = response["follow_chat_model"].as_bool() {
+                global.set_follow_chat_model(enabled);
+            }
             if let Some(error) = response["error"].as_str() { global.set_status(error.into()); continue; }
             if request["provider"] == "apple" && global.get_apple_address().is_empty() {
                 if let Some(address) = response["address"].as_str() {
@@ -124,11 +128,11 @@ pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> Timer {
                 global.set_os_updates(role("os"));
                 global.set_single_agent(role("single"));
                 // The dropdowns show a model by position, so find each saved model in the list just received.
-                if let Some(models) = response["models"].as_array() {
-                    let position = |name: &str| choices.get(name).and_then(Value::as_str)
-                        .and_then(|chosen| models.iter().position(|model| model.as_str() == Some(chosen))).map_or(-1, |index| index as i32);
-                    global.set_role_index(ModelRc::new(VecModel::from(vec![position("orchestrator"), position("builder"), position("tester"), position("os"), position("single")])));
-                }
+                let models = global.get_models();
+                let position = |name: &str| choices.get(name).and_then(Value::as_str)
+                    .and_then(|chosen| models.iter().position(|model| model == chosen))
+                    .map_or(-1, |index| index as i32);
+                global.set_role_index(ModelRc::new(VecModel::from(vec![position("orchestrator"), position("builder"), position("tester"), position("os"), position("single")])));
             }
             if let Some(url) = response["url"].as_str().filter(|url| url.starts_with("https://")) {
                 global.set_watching(true);

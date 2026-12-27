@@ -21,9 +21,21 @@ def steam_installed():
     ))
 
 
+def chrome_version():
+    if not all(os.access(path, os.X_OK) for path in ('/usr/bin/google-chrome', '/opt/google/chrome/chrome')):
+        return ''
+    try:
+        version = Path('/opt/google/chrome/angi-version').read_text().strip()
+    except OSError:
+        return ''
+    return version if version and all(part.isascii() and part.isdecimal() for part in version.split('.')) else ''
+
+
 def unavailable(app):
     if app.id == 'tailscale':
         return app_tailscale.unavailable()
+    if app.id == 'google-chrome':
+        return '' if chrome_version() else 'Google Chrome is not provisioned for this ANGI build.'
     if app.id == 'steam':
         return '' if steam_installed() else 'Steam Beta is unavailable for this account.'
     if not app.native:

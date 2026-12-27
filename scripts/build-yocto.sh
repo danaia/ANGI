@@ -11,6 +11,18 @@ if [[ "$BOARD" != orin-nano-super || $(uname -m) != x86_64 || $(id -u) == 0 ]]; 
     echo 'The Orin Nano Super build requires an unprivileged x86-64 Linux host.' >&2
     exit 2
 fi
+desktop_source=$ROOT
+if [[ -n ${AGX_DESKTOP_SOURCE:-} ]]; then
+    if [[ "$ACTION" != desktop ]]; then
+        echo 'AGX_DESKTOP_SOURCE applies only to desktop builds.' >&2
+        exit 2
+    fi
+    desktop_source=$(realpath -e -- "$AGX_DESKTOP_SOURCE")
+    [[ $(git -C "$desktop_source" rev-parse --show-toplevel) == "$desktop_source" ]] || {
+        echo 'AGX_DESKTOP_SOURCE must name the root of a Git checkout.' >&2
+        exit 2
+    }
+fi
 
 # The parent revision pins BitBake, OE-Core, meta-tegra and all other layers.
 revision=114964005e09f3aa4545ff7a09c4763d006659a5
@@ -81,13 +93,21 @@ set -u
     printf 'DL_DIR = "%s/downloads"\nSSTATE_DIR = "%s/sstate-cache"\n' "$cache" "$cache"
     printf '%s\n' 'BB_HASHSERVE_DB_DIR = "${SSTATE_DIR}"'
     printf 'BB_NUMBER_THREADS = "%s"\nPARALLEL_MAKE = "-j %s"\nBB_NUMBER_PARSE_THREADS = "4"\n' "$jobs" "$jobs"
+    if [[ "$ACTION" == desktop ]]; then
+        printf 'PARALLEL_MAKE:pn-agx-desktop = "-j %s"\n' "$jobs"
+    fi
     if [[ "$recipe" == angi-image-minimal ]]; then
         printf '%s\n' 'EXTRA_IMAGE_FEATURES = ""'
         printf '%s\n' 'DISTRO_FEATURES:append = " alsa apparmor bluetooth ipv4 ipv6 opengl usbhost vfat wayland wifi"'
         printf '%s\n' 'PACKAGECONFIG:remove:pn-systemd = "apparmor"'
         printf '%s\n' 'SYSTEMD_AUTO_ENABLE:pn-apparmor = "disable"'
     fi
-} > conf/auto.conf
+} > conf/auto.conf.tmp
+if cmp -s conf/auto.conf.tmp conf/auto.conf; then
+    rm conf/auto.conf.tmp
+else
+    mv -f conf/auto.conf.tmp conf/auto.conf
+fi
 if [[ "$recipe" == angi-image-minimal ]]; then
     for layer in "$security" "$ROOT/yocto/meta-angi"; do
         if ! grep -Fq "$layer" conf/bblayers.conf; then
@@ -99,19 +119,24 @@ if [[ "$recipe" == angi-image-minimal ]]; then
     # Cargo vendors both lockfiles before the network-isolated BitBake tasks run.
     if [[ "$ACTION" == desktop ]]; then
         desktop_tree() {
-            PYTHONPATH="$ROOT/apps/agent" python3 -c 'import sys, releases; print(releases.tree_hash(sys.argv[1]))' "$ROOT"
+            PYTHONPATH="$ROOT/apps/agent" python3 -c 'import sys, releases; print(releases.tree_hash(sys.argv[1]))' "$desktop_source"
         }
         source_tree=$(desktop_tree)
     fi
     mkdir -p generated
     stage="$builddir/generated/source"
-    AGX_RUST_PACKAGE_STAGE="$stage" "$ROOT/scripts/prepare-rust-package.sh" --desktop > generated/vendor.log 2>&1 ||
+    AGX_RUST_PACKAGE_STAGE="$stage" AGX_RUST_PACKAGE_SOURCE="$desktop_source" \
+        "$ROOT/scripts/prepare-rust-package.sh" --desktop > generated/vendor.log 2>&1 ||
         { tail -n 30 generated/vendor.log >&2; exit 1; }
-    install -Dm0644 "$ROOT/buildroot/board/agx/rootfs-overlay/etc/agx/wpa_supplicant.conf" \
+    install -Dm0644 "$desktop_source/buildroot/board/agx/rootfs-overlay/etc/agx/wpa_supplicant.conf" \
         "$stage/config/wpa_supplicant.conf"
     tar --sort=name --mtime=@0 --owner=0 --group=0 -C "$stage" -cf - . |
         zstd -q -f -T0 -o generated/agx-source.tar.zst.tmp
-    mv -f -- generated/agx-source.tar.zst.tmp generated/agx-source.tar.zst
+    if cmp -s generated/agx-source.tar.zst.tmp generated/agx-source.tar.zst; then
+        rm generated/agx-source.tar.zst.tmp
+    else
+        mv -f -- generated/agx-source.tar.zst.tmp generated/agx-source.tar.zst
+    fi
     if [[ "$ACTION" != desktop ]]; then
         tar --sort=name --mtime=@0 --owner=0 --group=0 --exclude=tests \
             -C "$ROOT/apps/web" -cf - . | zstd -q -f -o generated/agx-web-source.tar.zst.tmp

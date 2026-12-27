@@ -204,6 +204,8 @@ class LaunchTests(unittest.TestCase):
             self.assertEqual((manifest["mode"], manifest["project"]), ("os", None))
             self.assertIn("ANGI workshop", next(arguments for arguments in calls if arguments[:2] == ("workspace", "create")))
             self.assertIn("Scope: the ANGI operating system", config["agent"]["angi-builder"]["prompt"])
+            self.assertIn("angi-update status", config["agent"]["angi-builder"]["prompt"])
+            self.assertIn("OS build planning", config["agent"]["angi-orchestrator"]["prompt"])
 
     def test_project_runs_start_every_pane_in_the_chosen_folder_and_record_it(self):
         with Sandbox() as box:
@@ -214,6 +216,7 @@ class LaunchTests(unittest.TestCase):
             self.assertEqual((manifest["mode"], manifest["project"]), ("project", str(box.home / "shop")))
             self.assertIn("Project: shop", next(arguments for arguments in calls if arguments[:2] == ("workspace", "create")))
             self.assertIn("Scope: the user's project", config["agent"]["angi-orchestrator"]["prompt"])
+            self.assertNotIn("--review-only", config["agent"]["angi-builder"]["prompt"])
 
     def test_os_swarm_preserves_its_scope_with_alternate_harnesses(self):
         for harness in ("pi", "hermes"):
@@ -226,6 +229,7 @@ class LaunchTests(unittest.TestCase):
                 self.assertTrue(all(("--no-approve" in call) == (harness == "pi") for call in started))
                 profile = next(state.glob("angi-*/builder-profile.md")).read_text()
                 self.assertIn(scope.scope_text(), profile)
+                self.assertIn("agent check build --review-only -- angi-build gui-check", profile)
 
     def test_single_os_starts_and_resumes_with_the_saved_harness(self):
         for harness in ("pi", "hermes"):

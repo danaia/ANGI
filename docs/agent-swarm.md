@@ -47,9 +47,12 @@ Agent Angi defaults to Pi Dev (pi.dev) in OS, Project, and new Chat conversation
 The harness menu also offers OpenCode and Hermes. Jetson Orin Nano Super, Raspberry Pi 5, Pi 4 and
 Zero 2 W images include Pi and Hermes as system commands. The shared ARM64
 payload includes a private Python runtime and pinned wheels for Hermes.
-Pi and Hermes use the ANGI LM Studio connection. Each conversation keeps its
-starting harness. Pi and Hermes Chat runs use text only. Use OpenCode for Chat
-attachments and scoped file tools.
+Select **Use OpenAI for Agent Angi** or **Use LM Studio for Agent Angi** in
+**AI Providers** to switch OpenCode, Pi and Hermes. ANGI remembers each
+provider's model choices separately. New OS and Project runs and the next
+Chat reply use the selected provider. Running swarm panes keep their original
+connection. Each conversation keeps its starting harness. Pi and Hermes Chat
+runs use text only. Use OpenCode for Chat attachments and scoped file tools.
 
 All three harnesses use the same OS instructions in single-agent and swarm
 runs. For user-facing changes, those instructions point agents to the
@@ -60,17 +63,31 @@ failures and ends the command's process group. A Herdr pane can stay open for
 review and iteration. `agent status` includes a separate `run_status` for
 verification.
 
-Pi Dev OS builders receive matching source entry points from the current
-checkout. For a focused terminal change, a single handoff can run the native
-desktop preflight and a filtered test:
+In all OS swarms, each role uses the smallest check that covers the affected
+component. Use a direct syntax or behavior check for a change that does not
+need compilation. For a small Slint change going to review, record one native
+desktop check:
+
+```sh
+agent check build --review-only -- angi-build gui-check
+```
+
+For a focused terminal logic change, the same handoff can run the native
+desktop check and a filtered test:
 
 ```sh
 agent check build --test-command '["angi-build","gui-test","terminal::"]' -- angi-build gui-check
 ```
 
-The runner reuses the recorded build evidence on the same revision and saves
-the test result for review. The report distinguishes this from testing the
-running desktop. Pi preserves the current brief, latest refinement, confirmed
+The runner saves those command results against the source revision and leaves
+on-device interaction checks for separate verification. When deploying a
+desktop change, check `angi-update status` first. If it permits installation,
+use one `angi-update gui` on the final source and refresh the desktop. Use
+the cached native SDK for component builds. An image build is needed only
+when the affected parts require a new bootable image.
+
+Pi Dev OS builders receive matching source entry points from the current
+checkout. Pi preserves the current brief, latest refinement, confirmed
 edits and last check across compaction. The run also records time to the first
 edit and check and the number of source inspections before the first check.
 
@@ -427,6 +444,9 @@ Agent Angi uses **one provider at a time**. The drawer identifies the active pro
 shared OS and Chat model. Select a connected provider, then choose **Use** to switch new
 requests to it. The active provider's settings list the project role models. Model choices
 are saved per provider and restored when you switch back.
+Check **Use for all roles** beside the Chat model to keep the single-agent and
+swarm models in sync with that dropdown for the current provider. Uncheck it
+to keep the current model choices and edit roles separately.
 
 Provider setup can be checked without real accounts using
 `python3 scripts/test-agent-providers.py` and

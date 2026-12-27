@@ -12,8 +12,10 @@ import unittest.mock
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/agent"))
 import lmstudio
+import harnesses
 import providers
 import models
+import openai_auth
 import session
 import solo
 
@@ -78,6 +80,70 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(status["models"], ["openai/coding"])
             self.assertTrue(status["connected"])
             self.assertNotIn("private", json.dumps(status))
+
+    def test_harnesses_follow_provider_switches_and_restore_saved_role_models(self):
+        catalog = {"all": [{"id": "openai", "models": {
+            "default": {}, "coding": {"limit": {"context": 272000}},
+        }}], "default": {"openai": "default"}}
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {
+            "XDG_DATA_HOME": temporary, "XDG_STATE_HOME": temporary, "XDG_CONFIG_HOME": temporary,
+        }), patch.object(providers.Providers, "api", return_value=catalog), \
+                patch.object(harnesses, "executable", return_value="/usr/bin/harness"), \
+                patch.object(session, "ASSETS", Path(harnesses.__file__).parent), \
+                patch.object(lmstudio, "ensure_ready") as ready:
+            root = Path(temporary)
+            models.atomic_write(openai_auth.auth_path(), {"openai": {
+                "type": "oauth", "access": "private-access", "refresh": "private-refresh",
+                "accountId": "example-account",
+            }})
+            models.atomic_write(providers.local_config_path("lmstudio"), {
+                "options": {"baseURL": "http://127.0.0.1:1234/v1"}, "models": {"team/local": {}},
+            })
+            models.atomic_write(models.service_path("openai"), {"builder": "openai/coding"})
+            models.atomic_write(models.service_path("lmstudio"), {"builder": "lmstudio/team/local"})
+
+            for service in ("lmstudio", "openai", "lmstudio"):
+                models.activate(service)
+                self.assertEqual(json.loads(session.opencode_config({}))["enabled_providers"], [service])
+                pi_env, pi_roles = harnesses.prepare("pi", root / "pi", chat=True)
+                hermes_env, hermes_roles = harnesses.prepare("hermes", root / "hermes", chat=True)
+                self.assertEqual(pi_env["AGX_HARNESS_PROVIDER"], service)
+                self.assertEqual(hermes_env["AGX_HARNESS_PROVIDER"], service)
+                self.assertEqual(pi_roles, hermes_roles)
+                pi = json.loads((root / "pi/models.json").read_text())["providers"]["angi"]
+                hermes_text = (root / "hermes/config.yaml").read_text()
+                hermes = {key: json.loads(value) for line in hermes_text.splitlines()
+                          for key, _, value in [line.partition(": ")]}
+                if service == "openai":
+                    self.assertEqual(pi_roles["builder"], "coding")
+                    self.assertEqual(pi_roles["tester"], "default")
+                    self.assertEqual(pi["api"], "openai-codex-responses")
+                    self.assertNotIn("private-", json.dumps(pi) + hermes_text)
+                    self.assertEqual(hermes["model"]["provider"], "custom:angi-openai")
+                    self.assertEqual(hermes["providers"]["angi-openai"]["api_mode"], "codex_responses")
+                else:
+                    self.assertEqual(pi_roles["builder"], "team/local")
+                    self.assertEqual(pi["api"], "openai-completions")
+                    self.assertEqual(hermes["model"]["base_url"], pi["baseUrl"])
+                    self.assertNotIn("providers", hermes)
+            self.assertEqual(ready.call_count, 4)
+
+    def test_alternate_harnesses_share_the_renewed_openai_credential(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {"XDG_DATA_HOME": temporary}):
+            auth = openai_auth.auth_path()
+            models.atomic_write(auth, {"openai": {"type": "oauth", "refresh": "old"},
+                                       "another-provider": {"type": "api", "key": "unchanged"}})
+            response = unittest.mock.mock_open(read_data=json.dumps({
+                "access_token": "renewed", "refresh_token": "rotated", "expires_in": 3600,
+            }))
+            with patch.object(openai_auth.urllib.request, "urlopen", response):
+                self.assertEqual(openai_auth.token("oauth"), "renewed")
+                self.assertEqual(openai_auth.token("oauth"), "renewed")
+                self.assertEqual(response.call_count, 1)
+            store = json.loads(auth.read_text())
+            self.assertEqual(store["openai"]["refresh"], "rotated")
+            self.assertEqual(store["another-provider"]["key"], "unchanged")
+            self.assertEqual(auth.stat().st_mode & 0o777, 0o600)
 
     def test_apple_url_rejects_embedded_credentials(self):
         with self.assertRaises(ValueError):

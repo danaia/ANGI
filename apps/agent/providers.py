@@ -18,7 +18,10 @@ from urllib.parse import urlsplit
 import lmstudio
 import tailnet
 from messaging import ROLES
-from models import ALL_ROLES, activate, active, atomic_write, save, selections
+from models import (
+    ALL_ROLES, activate, active, atomic_write, follows_chat_model, save, save_all,
+    selections, set_follow_chat_model,
+)
 
 
 class Providers:
@@ -61,7 +64,13 @@ class Providers:
                 listener.bind(("127.0.0.1", 0))
                 port = listener.getsockname()[1]
             self.url = f"http://127.0.0.1:{port}"
-            self.process = subprocess.Popen(["opencode", "serve", "--hostname", "127.0.0.1", "--port", str(port)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "OPENCODE_SERVER_PASSWORD": self.password})
+            env = {**os.environ, "OPENCODE_SERVER_PASSWORD": self.password}
+            env.pop("OPENCODE_CONFIG_CONTENT", None)
+            self.process = subprocess.Popen(
+                ["opencode", "serve", "--hostname", "127.0.0.1", "--port", str(port)],
+                cwd=env.get("XDG_DATA_HOME"), env=env,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
             try:
                 self.wait_until_serving()
             except BaseException:
@@ -109,14 +118,21 @@ class Providers:
         connected = signed_in(provider)
         models = []
         if connected:
-            catalog = self.api("/provider")
-            for item in catalog["all"]:
-                if item["id"] == provider:
-                    models = sorted(provider + "/" + key for key, model in item["models"].items() if model.get("capabilities", {}).get("toolcall", True) and model.get("status") != "deprecated")
+            available, _ = self.openai_models()
+            models = ["openai/" + key for key in sorted(available)]
         in_use = connected and active() == provider
         chosen = "Changes apply to new builds." if selections(provider) else "Choose a model for each role; until you do, new builds use OpenCode's default model."
         notice = "In use. " + chosen if in_use else "Connected. Use it to make it the one service Agent Angi builds with."
         return {"connected": connected, "active": in_use, "models": models, "choices": selections(provider), "status": notice if connected else (self.message or ("Complete sign-in in the browser, then return here." if self.pending else "Sign in with your ChatGPT subscription to connect OpenAI to OpenCode."))}
+
+    def openai_models(self):
+        catalog = self.api("/provider")
+        models = next((item["models"] for item in catalog["all"] if item["id"] == "openai"), {})
+        available = {
+            key: model for key, model in models.items()
+            if model.get("capabilities", {}).get("toolcall", True) and model.get("status") != "deprecated"
+        }
+        return available, catalog.get("default", {}).get("openai")
 
     def apple_status(self, config):
         connected = self.apple_health == (apple_endpoint(config), True)
@@ -172,8 +188,9 @@ class Providers:
 
 
 def signed_in(provider):
-    credentials = Path(os.environ["XDG_DATA_HOME"]) / "opencode/auth.json"
-    return provider in (json.loads(credentials.read_text()) if credentials.exists() else {})
+    from openai_auth import read_store
+
+    return provider in read_store()
 
 
 def overview(apple_health=("", False)):
@@ -296,6 +313,7 @@ def bridge():
     providers = Providers()
     try:
         for line in sys.stdin:
+            provider = None
             try:
                 request = json.loads(line)
                 provider = request.get("provider", "openai")
@@ -321,6 +339,12 @@ def bridge():
                 elif action == "save":
                     save(request["role"], request["model"])
                     result = providers.status(provider)
+                elif action == "save-all":
+                    save_all(request["model"])
+                    result = providers.status(provider)
+                elif action == "follow-chat-model":
+                    set_follow_chat_model(provider, request["enabled"] is True)
+                    result = {"choices": selections(provider) if provider != "apple" else apple_models()}
                 elif action == "status":
                     result = providers.status(provider)
                 elif action == "activate":
@@ -333,6 +357,8 @@ def bridge():
                 result = {"error": str(error)[:240] if isinstance(error, (ValueError, RuntimeError)) else "Connection failed. Check the server address and network, then try again."}
             try:
                 result["overview"] = overview(providers.apple_health)
+                if provider in ("apple", "openai", "lmstudio"):
+                    result["follow_chat_model"] = follows_chat_model(provider)
             except Exception:
                 pass
             print(json.dumps(result), flush=True)

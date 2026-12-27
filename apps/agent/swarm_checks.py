@@ -13,7 +13,7 @@ import time
 from check_failures import observe
 from messaging import current_run, enqueue
 from models import atomic_write
-import pi_os_workflow
+import os_workflow
 from scope import OS_SOURCE, validate_project
 from work_changes import GENERATED as WORK_GENERATED, candidates
 
@@ -102,7 +102,9 @@ def check(args):
     parser.add_argument("--preview")
     parser.add_argument("--expect", action="append", default=[])
     parser.add_argument("--smoke")
-    parser.add_argument("--test-command", help="Run this JSON argument list after a successful Pi Dev OS build check.")
+    parser.add_argument("--review-only", action="store_true",
+                        help="Record an OS check for review without a second build or test.")
+    parser.add_argument("--test-command", help="Run this JSON argument list after a successful OS build check.")
     check = parser.parse_args(options)
     if not command:
         raise ValueError("Give the project command after --.")
@@ -119,10 +121,13 @@ def check(args):
     project_mode = manifest.get("project") is not None
     if check.preview and not project_mode:
         raise ValueError("Browser previews belong to project swarms.")
+    if check.review_only or check.test_command is not None:
+        if not os_workflow.active(manifest) or role != "builder" or check.kind != "build":
+            raise ValueError("Only the OS swarm builder can submit a build check for direct review or a focused test.")
+    if check.review_only and check.test_command is not None:
+        raise ValueError("Choose direct review or a focused follow-up test.")
     test_command = None
     if check.test_command is not None:
-        if not pi_os_workflow.active(manifest) or role != "builder" or check.kind != "build":
-            raise ValueError("Only the Pi Dev OS builder can submit a focused test with its build check.")
         test_command = json.loads(check.test_command)
         if not isinstance(test_command, list) or not test_command or not all(
                 isinstance(arg, str) and "\0" not in arg for arg in test_command) or not test_command[0].strip():
@@ -137,6 +142,8 @@ def check(args):
     start, code = int(record["id"]), record["exit"]
     if test_command is not None:
         record["focused_test"] = test_command
+    if check.review_only:
+        record["review_only"] = True
     if role == "builder" and check.kind == "build" and project_mode:
         previous = load(run / "builder-build.json")
         contract_path = run / "browser-contract.json"
@@ -165,6 +172,8 @@ def check(args):
     print(json.dumps({key: record[key] for key in ("exit", "log", "revision", "wall_ms")}))
     if test_command is not None and record["unchanged"] and code == 0:
         print("Focused test queued for the runner. End this turn while it runs.")
+    if check.review_only and record["unchanged"] and code == 0:
+        print("Check recorded for review. Identify any live behavior still to verify, then end this turn.")
     if observe_native(run, f"{role} {check.kind}", record):
         print("The repeated failure was sent to the orchestrator. End this turn and wait for a decision.")
     return code if code >= 0 else 128 - code
@@ -300,7 +309,7 @@ def tick(run, root):
     if build.get("exit") != 0 or (build.get("requires_browser") and not build.get("browser")):
         return
     manifest = load(run / "run.json")
-    if pi_os_workflow.active(manifest) and build.get("focused_test"):
+    if os_workflow.active(manifest) and (build.get("review_only") or build.get("focused_test")):
         finish_os_check(run, root, build)
         return
     plan = manifest.get("acceptance")
@@ -382,19 +391,26 @@ def finish_os_check(run, root, build):
     report = load(run / "report.json").get("verification", {})
     if report.get("build_id") == build["id"]:
         return
-    plan = {"test": build["focused_test"]}
-    evidence = planned_evidence(run, root, build, plan, kinds=("test",), timeout=OS_FOCUSED_TEST_TIMEOUT)
-    if evidence is None or build["revision"] != revision(root):
+    logs = [build["log"]]
+    stage = "review_check"
+    summary = "The submitted OS check passed."
+    if build.get("focused_test"):
+        evidence = planned_evidence(run, root, build, {"test": build["focused_test"]},
+                                    kinds=("test",), timeout=OS_FOCUSED_TEST_TIMEOUT)
+        if evidence is None:
+            return
+        logs.append(evidence[0]["log"])
+        stage = "focused_checks"
+        summary = "The OS build check and focused test passed."
+    if build["revision"] != revision(root):
         return
     if load(run / "builder-build.json").get("id") != build["id"]:
         return
     from work_history import write_report
 
-    logs = [build["log"], evidence[0]["log"]]
-    summary = ("The Pi Dev OS build check and focused test passed. "
-               "Review any requested desktop interaction and confirm the running release separately.")
+    summary += " This records the command result. Any deployment or live behavior still needs its own evidence."
     write_report(run, summary, [str(root)], verification={
-        "revision": build["revision"], "build_id": build["id"], "logs": logs, "stage": "focused_checks",
+        "revision": build["revision"], "build_id": build["id"], "logs": logs, "stage": stage,
         "saved_ns": time.time_ns(),
     })
 

@@ -12,6 +12,11 @@ inherit systemd
 SYSTEMD_SERVICE:${PN} = "agx-desktop.service"
 
 do_compile() {
+    # The deterministic source archive normalizes mtimes. Refresh first-party
+    # inputs when this task runs so Cargo cannot reuse code from an older tree.
+    # Leave the separately vendored registry sources warm.
+    find "${S}/crates" "${S}/brand" "${S}/apps/agent" -type f -exec touch {} +
+    touch "${S}/Cargo.toml" "${S}/Cargo.lock"
     agx_cargo_build --manifest-path crates/agx-gui/Cargo.toml \
         --no-default-features --features kms,wayland
 }

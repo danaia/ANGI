@@ -72,6 +72,8 @@ export component Select inherits Rectangle {
     out property <string> current-value: root.model[root.current-index];
     in property <bool> enabled: true;
     in property <bool> open-above: false;
+    in property <length> menu-width: root.width;
+    in property <bool> wrap-menu-labels: false;
     out property <bool> has-focus: keys.has-focus;
     out property <bool> hovered: touch.has-hover;
     callback opened();
@@ -132,8 +134,9 @@ export component Select inherits Rectangle {
     FocusRing { width: parent.width + 8px; height: parent.height + 8px; shown: keys.has-focus && !root.pointer-focus; radius: root.border-radius; }
     popup := PopupWindow {
         x: 0; y: root.open-above ? -self.height - Theme.space-2 : root.height + Theme.space-2;
-        width: root.width;
-        height: root.visible-rows * root.row-height + 2 * Theme.space-2;
+        width: max(root.width, root.menu-width);
+        height: (root.wrap-menu-labels ? min(6 * root.row-height, options.preferred-height)
+            : root.visible-rows * root.row-height) + 2 * Theme.space-2;
         Rectangle {
             background: Theme.surface;
             border-radius: Theme.radius-md;
@@ -146,29 +149,37 @@ export component Select inherits Rectangle {
                 horizontal-scrollbar-policy: always-off;
                 vertical-scrollbar-policy: as-needed;
                 content-width: self.visible-width;
-                content-height: root.model.length * root.row-height;
-                init => { self.content-y = -clamp(root.current-index - 2, 0, root.model.length - root.visible-rows) * root.row-height; }
-                for item[i] in root.model: Rectangle {
-                    y: i * root.row-height;
-                    width: rows.visible-width;
-                    height: root.row-height;
-                    border-radius: Theme.radius-xs;
-                    background: row.has-hover ? Theme.surface-hover
-                        : !root.show-selection-mark && i == root.current-index ? Theme.surface-muted : transparent;
-                    accessible-role: list-item;
-                    accessible-label: item;
-                    accessible-action-default => { root.choose(i); popup.close(); }
-                    Text {
-                        x: Theme.space-3;
-                        width: parent.width - (root.show-selection-mark ? 48px : 2 * Theme.space-3);
-                        height: parent.height; text: item; color: Theme.ink;
-                        font-size: Theme.text-body; vertical-alignment: center; overflow: elide;
+                content-height: options.preferred-height;
+                init => {
+                    if !root.wrap-menu-labels {
+                        self.content-y = -clamp(root.current-index - 2, 0, root.model.length - root.visible-rows) * root.row-height;
                     }
-                    if root.show-selection-mark && i == root.current-index: Icon { source: Icons.check; color: Theme.ink; x: parent.width - 30px; y: (parent.height - self.height) / 2; width: 16px; height: 16px; }
-                    row := TouchArea {
-                        mouse-cursor: MouseCursor.pointer;
-                        clicked => { root.choose(i); popup.close(); }
-                        pointer-event(e) => { root.pointer-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+                }
+                options := VerticalLayout {
+                    width: root.wrap-menu-labels ? rows.width - Theme.space-3 : rows.visible-width;
+                    height: self.preferred-height;
+                    for item[i] in root.model: Rectangle {
+                        height: root.wrap-menu-labels ? max(root.row-height, label.preferred-height + 2 * Theme.space-2) : root.row-height;
+                        border-radius: Theme.radius-xs;
+                        background: row.has-hover ? Theme.surface-hover
+                            : !root.show-selection-mark && i == root.current-index ? Theme.surface-muted : transparent;
+                        accessible-role: list-item;
+                        accessible-label: item;
+                        accessible-action-default => { root.choose(i); popup.close(); }
+                        label := Text {
+                            x: Theme.space-3;
+                            width: parent.width - (root.show-selection-mark ? 48px : 2 * Theme.space-3);
+                            height: parent.height; text: item; color: Theme.ink;
+                            font-size: Theme.text-body; vertical-alignment: center;
+                            wrap: root.wrap-menu-labels ? char-wrap : no-wrap;
+                            overflow: root.wrap-menu-labels ? clip : elide;
+                        }
+                        if root.show-selection-mark && i == root.current-index: Icon { source: Icons.check; color: Theme.ink; x: parent.width - 30px; y: (parent.height - self.height) / 2; width: 16px; height: 16px; }
+                        row := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.choose(i); popup.close(); }
+                            pointer-event(e) => { root.pointer-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+                        }
                     }
                 }
             }

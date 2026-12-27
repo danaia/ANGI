@@ -46,6 +46,44 @@ class ModelTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 models.selections()
 
+    def test_applying_chat_model_updates_every_role_only_for_the_active_provider(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {"XDG_STATE_HOME": temporary}):
+            models.activate("openai")
+            models.atomic_write(models.service_path("openai"), {"os": "openai/chat", "tester": "openai/review"})
+            models.atomic_write(models.service_path("lmstudio"), {"builder": "lmstudio/local"})
+            with patch.object(models, "catalog", return_value=["openai/chat", "openai/review"]) as catalog:
+                models.save_all("openai/chat")
+                catalog.assert_called_once_with("openai")
+                self.assertEqual(models.active_selections(), dict.fromkeys(models.ALL_ROLES, "openai/chat"))
+                self.assertEqual(models.selections("lmstudio"), {"builder": "lmstudio/local"})
+                with self.assertRaises(ValueError):
+                    models.save_all("lmstudio/local")
+                models.save("tester", "openai/review")
+            self.assertEqual(models.active_selections(), {
+                **dict.fromkeys(models.ALL_ROLES, "openai/chat"), "tester": "openai/review",
+            })
+
+    def test_linked_roles_follow_later_model_picks_and_keep_them_when_unlinked(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {"XDG_STATE_HOME": temporary}):
+            models.activate("openai")
+            with patch.object(models, "catalog", return_value=["openai/first", "openai/second"]):
+                models.set_follow_chat_model("openai", True)
+                self.assertEqual(models.active_selections(), {})
+                models.save("os", "openai/first")
+                self.assertEqual(models.active_selections(), dict.fromkeys(models.ALL_ROLES, "openai/first"))
+                models.save("os", "openai/second")
+                self.assertEqual(models.active_selections(), dict.fromkeys(models.ALL_ROLES, "openai/second"))
+                models.activate("lmstudio")
+                self.assertFalse(models.follows_chat_model("lmstudio"))
+                models.activate("openai")
+                self.assertTrue(models.follows_chat_model("openai"))
+                models.set_follow_chat_model("openai", False)
+                self.assertEqual(models.active_selections(), dict.fromkeys(models.ALL_ROLES, "openai/second"))
+                models.save("tester", "openai/first")
+            self.assertEqual(models.active_selections(), {
+                **dict.fromkeys(models.ALL_ROLES, "openai/second"), "tester": "openai/first",
+            })
+
     def roles(self, temporary):
         profiles = Path(temporary) / "profiles"
         profiles.mkdir(exist_ok=True)

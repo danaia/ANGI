@@ -140,6 +140,7 @@ fn restore(ui: &AppWindow, answer: &Value) {
                 title: field("title").into(),
                 brief: field("brief").into(),
                 summary: field("summary").into(),
+                markdown: crate::agent_markdown::parse(field("summary")),
                 summary_label: field("summary_label").into(),
                 resources: ModelRc::new(VecModel::from(resources)),
             });

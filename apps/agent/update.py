@@ -13,6 +13,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -24,7 +25,10 @@ import releases
 TARGET = Path(f"/var/lib/agx-data/agx-opencode-users/{os.getuid()}/cargo/target/release")
 # What a damaged incremental cache looks like: the build is cut off partway (a tool timeout, a reboot), the
 # next one links against object files that were never written, and the linker misses the crate's own symbols.
-DAMAGED_CACHE = ("undefined reference", "hidden symbol", "internal compiler error", "failed to load dep-graph", "incremental compilation")
+DAMAGED_CACHE = re.compile(
+    r"failed to (?:load|decode) dep-graph|undefined reference to [`'](?:core|alloc|std)::"
+    r"|hidden symbol [^\n]+ (?:isn't|is not) defined"
+)
 
 
 def compile_gui():
@@ -45,10 +49,11 @@ def build(compile=compile_gui, cache=None):
     """
     cache = Path(cache or TARGET / "incremental")
     status, output = compile()
-    if status and any(sign in output for sign in DAMAGED_CACHE):
-        print("angi-update: the incremental build cache looks damaged (an earlier build was probably cut off). "
-              "Discarding it and building once more; this one takes about six minutes.", flush=True)
-        shutil.rmtree(cache, ignore_errors=True)
+    desktop_objects = tuple(cache.glob("agx_gui-*")) if status and DAMAGED_CACHE.search(output) else ()
+    if desktop_objects:
+        print("angi-update: retrying once after clearing the desktop crate's incremental objects.", flush=True)
+        for directory in desktop_objects:
+            shutil.rmtree(directory)
         status, output = compile()
     if status:
         raise releases.Refused("The desktop did not build. Nothing was installed; fix the errors above and run again.")
@@ -81,11 +86,11 @@ def main(args):
     elif args == ["rollback"]:
         with releases.update_lock():
             print(releases.rollback())
-    elif len(args) == 5 and args[0] == "deploy-gui":
+    elif args[:1] == ["deploy-gui"] and (len(args) == 5 or (len(args) == 6 and args[-1] == "--same-checkout")):
         if os.geteuid() != 0:
             raise releases.Refused("Workstation desktop deployment requires an administrator SSH session.")
         import gui_deploy
-        print(gui_deploy.install(*args[1:]))
+        print(gui_deploy.install(*args[1:5], same_checkout=len(args) == 6))
     elif len(args) == 7 and args[0] == "adopt":
         # Used by `make deploy-gui` on the workstation: RELEASE ORIGIN TREE PARENT ARCHIVE OWNER.
         with releases.update_lock():

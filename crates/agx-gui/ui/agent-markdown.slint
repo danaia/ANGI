@@ -1,0 +1,113 @@
+import { Theme } from "data.slint";
+import { IconButton, Icons } from "pebble/pebble.slint";
+import { HoverDwell, HoverTip } from "hover-tip.slint";
+
+export struct CodeLine { light: styled-text, dark: styled-text }
+export struct MarkdownBlock {
+    text: string,
+    styled: styled-text,
+    kind: string,
+    language: string,
+    code-lines: [CodeLine],
+}
+
+component MarkdownCode inherits Rectangle {
+    in property <MarkdownBlock> block;
+    private property <bool> copied;
+    background: Theme.surface-muted;
+    border-radius: Theme.radius-sm;
+    height: content.preferred-height;
+
+    clipboard := TextInput {
+        visible: false;
+        single-line: false;
+        read-only: true;
+        text: root.block.text;
+    }
+    reset := Timer {
+        interval: 2s;
+        running: false;
+        triggered => { self.running = false; root.copied = false; }
+    }
+    content := VerticalLayout {
+        padding: Theme.space-2;
+        spacing: Theme.space-1;
+        HorizontalLayout {
+            Text {
+                text: root.block.language == "" ? "Code" : root.block.language;
+                color: Theme.ink-muted;
+                font-size: Theme.text-small;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            copy := IconButton {
+                icon: root.copied ? Icons.check : Icons.copy;
+                label: root.copied ? "Code copied" : "Copy code";
+                quiet: true;
+                clicked => {
+                    clipboard.select-all();
+                    clipboard.copy();
+                    clipboard.clear-selection();
+                    dwell.dismiss();
+                    root.copied = true;
+                    reset.stop();
+                    reset.start();
+                }
+            }
+        }
+        VerticalLayout {
+            for line in root.block.code-lines: StyledText {
+                min-width: 0px;
+                text: Theme.dark ? line.dark : line.light;
+                default-font-family: Theme.font-mono;
+                default-font-size: Theme.text-terminal;
+                default-color: Theme.ink;
+                selectable: true;
+                selection-background-color: Theme.selection;
+                selection-foreground-color: Theme.ink;
+            }
+        }
+    }
+    dwell := HoverDwell { hovered: copy.has-hover; }
+    HoverTip {
+        z: 2;
+        shown: dwell.ready;
+        text: copy.label;
+        width: min(110px, root.width);
+        x: root.width - self.width;
+        y: copy.height + 2 * Theme.space-2;
+    }
+}
+
+export component MarkdownView inherits VerticalLayout {
+    in property <[MarkdownBlock]> blocks;
+    spacing: Theme.space-2;
+    alignment: start;
+    for block in root.blocks: VerticalLayout {
+        if block.kind == "code": MarkdownCode { block: block; }
+        if block.kind == "paragraph": StyledText {
+            text: block.styled;
+            default-font-family: "Noto Sans";
+            default-font-size: Theme.text-label;
+            default-color: Theme.ink;
+            selectable: true;
+            selection-background-color: Theme.selection;
+            selection-foreground-color: Theme.ink;
+            vertical-stretch: 0;
+        }
+        if block.kind == "heading": TextInput {
+            single-line: false;
+            read-only: true;
+            wrap: word-wrap;
+            text: block.text;
+            font-family: "Noto Sans";
+            font-size: Theme.text-heading-2;
+            font-weight: 600;
+            color: Theme.ink;
+            selection-background-color: Theme.selection;
+            selection-foreground-color: Theme.ink;
+            vertical-stretch: 0;
+        }
+    }
+}

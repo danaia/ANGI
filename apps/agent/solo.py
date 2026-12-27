@@ -101,13 +101,12 @@ def resume(state):
     workdir = project if project is not None else OS_SOURCE
     harness = json.loads((run / "run.json").read_text()).get("harness", "opencode")
     if harness != "opencode":
-        from harnesses import prepare as prepare_harness
+        from harnesses import arguments, prepare as prepare_harness
         workdir = work_directory(project)
-        env, _ = prepare_harness(harness, run / harness)
+        env, models = prepare_harness(harness, run / harness)
         os.environ.update(env, AGX_SWARM_RUN=str(run), AGX_SWARM_ROLE=SINGLE_ROLE)
         os.chdir(workdir)
-        args = ["--continue"] if harness == "pi" else ["chat", "--continue"]
-        os.execvp(harness, [harness, *args])
+        os.execvp(harness, [harness, *arguments(harness, models["single"])])
         return
     with database() as db:
         identifier = matching_session(db, str(workdir), row["brief"], row["updated"], agent=AGENT)

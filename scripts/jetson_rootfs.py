@@ -90,6 +90,7 @@ def verify(image):
         "/usr/share/agx/agent/profiles/compaction-memory.js",
         "/usr/share/agx/agent/profiles/pi-lookup-guard.mjs",
         "/usr/share/agx/agent/profiles/pi-workflow-checkpoint.mjs",
+        "/usr/libexec/agx-agent/os_workflow.py",
         "/usr/libexec/agx-agent/pi_os_workflow.py",
         "/usr/libexec/agx-agent/pi_lookup_guard.py",
         "/usr/share/agx/agent/profiles/builder-reasoning.js",

@@ -28,7 +28,7 @@ def extract_source(archive, destination):
         source.extractall(destination, members)
 
 
-def install(stage, digest, tree, expected):
+def install(stage, digest, tree, expected, *, same_checkout=False):
     if not re.fullmatch(r"[0-9a-f]{64}", digest) or not re.fullmatch(r"[0-9a-f]{40}", tree):
         raise releases.Refused("Invalid desktop or source digest.")
     stage = Path(stage)
@@ -55,6 +55,8 @@ def install(stage, digest, tree, expected):
         if known is None or releases.base() != current:
             raise releases.Refused("The desktop needs a recorded source baseline. Use the full workstation deployment to establish it.")
         checkout = releases.tree_hash()
+        if same_checkout and checkout != tree:
+            raise releases.Refused("The Nano source changed during the workstation build. Build the current source before installing.")
         if checkout not in (known["tree"], tree):
             raise releases.Refused("The device has source edits absent from this deployment. Integrate them before retrying.")
         if release == current and known["tree"] == tree and checkout == tree:

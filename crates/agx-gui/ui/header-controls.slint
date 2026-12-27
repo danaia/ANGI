@@ -89,7 +89,7 @@ export component StatusBadge inherits Rectangle {
     accessible-label: actionable ? root.text + ". Activate to manage its processes" : root.text;
     accessible-action-default => { if (actionable) { root.clicked(); } }
     horizontal-stretch: 0;
-    width: content.preferred-width + 20px;
+    width: content.preferred-width;
     content := Badge {
         x: 0; y: 0;
         width: parent.width;
@@ -97,6 +97,8 @@ export component StatusBadge inherits Rectangle {
         text: root.text;
         tone: root.tone;
         dot: root.dot;
+        inset-left: Theme.memory-badge-padding-left;
+        inset-right: Theme.memory-badge-padding-right;
     }
     hit := HeaderInput {
         enabled: actionable;

@@ -23,6 +23,46 @@ and every screen must look right in both.
 | Theme preference (per account, `~/.config/agx/appearance.conf`) | `crates/agx-gui/src/appearance.rs` |
 | Fonts (Poppins 300/400/500/600, JetBrains Mono Nerd Font) | `crates/agx-gui/ui/fonts/` |
 
+## Live desktop overrides
+
+The running desktop reloads optional account overrides from
+`$XDG_CONFIG_HOME/agx/pebble-overrides.json` or
+`~/.config/agx/pebble-overrides.json`. Use these values to review spacing and
+color changes without recompiling or restarting the desktop. To change the
+defaults that ship with ANGI, update the shared tokens in source.
+
+Agent Angi panes use `$AGX_DESKTOP_CONFIG_HOME/agx/pebble-overrides.json` to
+target the desktop that launched them. A VNC desktop with its own
+`XDG_CONFIG_HOME` keeps its own overrides.
+
+From an OS swarm, use `agent desktop-style set '{"memory-badge-padding-right":6}'`
+to apply only the named keys. Use `null` to restore a key's default and
+`agent desktop-style check` to show the active profile and its saved overrides.
+
+| Key | Value |
+| --- | --- |
+| `memory-badge-padding-left`, `memory-badge-padding-right` | Integers from `0` to `24` logical pixels |
+| `top-bar-opacity` | An integer from `0` to `100` for the translucent state |
+| `top-bar-light-color`, `top-bar-dark-color` | A `#RRGGBB` color for the respective theme |
+
+Write a complete JSON object to a temporary file in the same directory and
+rename it over the original. Preserve any unrelated overrides when making a
+targeted change. The desktop applies valid changes within its next reload
+interval, usually half a second. Omit a key to use its shipped value, or
+delete the file to reset all overrides. An invalid file leaves the previous
+appearance in place and the desktop log identifies the rejected value.
+
+```json
+{
+  "memory-badge-padding-right": 6,
+  "top-bar-opacity": 60
+}
+```
+
+Double-click the open part of the top bar to preview its translucent state.
+Check both themes and keep the label, focus indicator and nearby controls
+legible against the selected colors.
+
 ## The rules
 
 ### 1. Tokens only

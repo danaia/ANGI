@@ -20,6 +20,13 @@ export global Theme {
     out property <color> surface: dark ? #1b1b1b : #ffffff;
     out property <color> surface-muted: dark ? #242424 : #efefee;
     out property <color> surface-hover: dark ? #2b2b2b : #e9e9e8;
+    in property <color> top-bar-light-override: transparent;
+    in property <color> top-bar-dark-override: transparent;
+    private property <color> top-bar-override: dark ? top-bar-dark-override : top-bar-light-override;
+    out property <color> top-bar-surface: top-bar-override == transparent ? surface : top-bar-override;
+    out property <float> top-bar-default-opacity: 0.72;
+    in property <float> top-bar-opacity: top-bar-default-opacity;
+    out property <color> surface-translucent: top-bar-surface.with-alpha(top-bar-opacity);
     // ── Colour: strokes ─────────────────────────────────────────────────────────────────────
     out property <color> line: dark ? #2c2c2c : #e3e3e1;
     out property <color> line-strong: dark ? #454545 : #c4c4c1;
@@ -68,6 +75,9 @@ export global Theme {
     out property <length> space-8: 32px;
     out property <length> space-10: 40px;
     out property <length> space-12: 48px;
+    out property <length> badge-padding: 10px;
+    in property <length> memory-badge-padding-left: badge-padding;
+    in property <length> memory-badge-padding-right: badge-padding;
     // ── Radius ──────────────────────────────────────────────────────────────────────────────
     out property <length> radius-xs: 6px;
     out property <length> radius-sm: 12px;

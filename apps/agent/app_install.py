@@ -221,6 +221,9 @@ def listing(store=None, check=False):
     if app_platform.steam_installed():
         apps['steam'] = {'tag': 'Beta', 'version': 'Beta', 'installed_at': 0,
                          'bins': ['steam'], 'latest': '', 'update': ''}
+    if chrome := app_platform.chrome_version():
+        apps['google-chrome'] = {'tag': chrome, 'version': chrome, 'installed_at': 0,
+                                 'bins': ['google-chrome'], 'latest': '', 'update': ''}
     unavailable = {app.id: reason for app in app_catalog.load().values()
                    if (reason := app_platform.unavailable(app))}
     return {'format': 'angi-apps-list-v1', 'bin': str(store.bin), 'apps': apps,
@@ -249,6 +252,8 @@ def main(args, store=None, stream=None):
     store = store or Store()
     report = Report(app, stream, json_events=progress)
     try:
+        if app.id == 'google-chrome':
+            raise AppError('Google Chrome is managed by the ANGI system installation.')
         if app.id == 'steam':
             raise AppError('Steam Beta is managed outside the ANGI app installer.')
         if args[1] != 'remove':

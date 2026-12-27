@@ -58,7 +58,34 @@ def service_choices(service, legacy):
     saved = read_choices(service_path(service))
     if any(model.partition("/")[0] != service for model in saved.values()):
         raise RuntimeError("Invalid saved Agent Angi model choices.")
-    return {**choices, **saved}
+    choices.update(saved)
+    if follows_chat_model(service) and (model := choices.get("os")):
+        choices.update(dict.fromkeys(ALL_ROLES, model))
+    return choices
+
+
+def follow_chat_path(service):
+    return service_path(service).with_suffix(".follow-chat.json")
+
+
+def follows_chat_model(service):
+    try:
+        return json.loads(follow_chat_path(service).read_text()) is True
+    except FileNotFoundError:
+        return False
+
+
+def set_follow_chat_model(service, enabled):
+    if service != active():
+        raise ValueError("Use this service for Agent Angi before choosing its models.")
+    path = service_path(service)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not enabled and follows_chat_model(service):
+            # Keep the currently displayed models when independent editing resumes.
+            atomic_write(path, selections(service))
+        atomic_write(follow_chat_path(service), enabled)
 
 
 def active():
@@ -108,6 +135,14 @@ def catalog(provider):
 def save(role, model):
     if role not in ALL_ROLES:
         raise ValueError("Unknown workshop role.")
+    return _save_roles((role,), model)
+
+
+def save_all(model):
+    return _save_roles(ALL_ROLES, model)
+
+
+def _save_roles(roles, model):
     provider = model.partition("/")[0]
     if provider != active():
         raise ValueError("Use this service for Agent Angi before choosing its models.")
@@ -118,7 +153,9 @@ def save(role, model):
     with path.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         choices = selections(provider)
-        choices[role] = model
+        if follows_chat_model(provider) and "os" not in roles and choices.get("os"):
+            raise ValueError("Turn off Use for all roles in AI providers to change a role separately.")
+        choices.update(dict.fromkeys(roles, model))
         atomic_write(path, choices)
     return selections()
 

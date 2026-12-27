@@ -1,6 +1,6 @@
 import { Theme } from "data.slint";
 import { ScrollView } from "std-widgets.slint";
-import { TextField, Select } from "pebble/pebble.slint";
+import { Checkbox, TextField, Select } from "pebble/pebble.slint";
 import { AgentButton, AgentText } from "agent-controls.slint";
 import { AgentVoice } from "agent-voice.slint";
 export struct CardModels { orchestrator: string, builder: string, tester: string, os: string }
@@ -21,6 +21,7 @@ export global AgentProviders {
     in-out property <[string]> models;
     in-out property <[string]> model-labels;
     in-out property <string> default-model;
+    in-out property <bool> follow-chat-model;
     in-out property <string> model-catalog-note;
     in-out property <string> orchestrator;
     in-out property <string> builder;
@@ -45,7 +46,8 @@ export global AgentProviders {
     }
     public function show(provider: string) {
         self.provider = provider; self.open = true; self.connected = self.ready[self.index-of(provider)];
-        self.models = []; self.model-labels = []; self.default-model = ""; self.status = "Checking connection…";
+        self.models = []; self.model-labels = []; self.default-model = ""; self.follow-chat-model = false;
+        self.status = "Checking connection…";
         self.action(0, "");
     }
     public function toggle() {
@@ -59,6 +61,9 @@ component RoleModel inherits VerticalLayout {
     in property <string> label;
     in property <string> selected;
     in property <int> index;
+    in property <bool> offer-apply-all;
+    callback pointer-moved(length, length);
+    changed index => { picker.current-index = root.index; }
     spacing: 6px;
     AgentText { text: (root.label != "" ? root.label : root.role).to-uppercase(); color: Theme.ink; font-size: Theme.text-small; }
     AgentText {
@@ -66,14 +71,33 @@ component RoleModel inherits VerticalLayout {
             : root.index < 0 ? "Unavailable · " + root.selected : root.selected;
         color: Theme.accent; font-size: Theme.text-small; wrap: word-wrap;
     }
-    picker := Select {
-        model: AgentProviders.model-labels;
-        current-index: root.index;
-        enabled: !AgentProviders.busy && AgentProviders.models.length > 0;
-        selected(_) => { AgentProviders.save(root.role, AgentProviders.models[picker.current-index]); }
+    HorizontalLayout {
+        spacing: Theme.space-2;
+        picker := Select {
+            model: AgentProviders.model-labels;
+            current-index: root.index;
+            horizontal-stretch: 1;
+            menu-width: root.width;
+            wrap-menu-labels: true;
+            enabled: !AgentProviders.busy && AgentProviders.models.length > 0
+                && (root.offer-apply-all || !AgentProviders.follow-chat-model || AgentProviders.os-updates == "");
+            selected(_) => { AgentProviders.save(root.role, AgentProviders.models[picker.current-index]); }
+            pointer-moved(x, y) => { root.pointer-moved(x, y); }
+        }
+        if root.offer-apply-all: VerticalLayout {
+            alignment: center;
+            Checkbox {
+                text: "Use for all roles";
+                checked <=> AgentProviders.follow-chat-model;
+                enabled: picker.enabled;
+                toggled(checked) => { AgentProviders.action(7, checked ? "true" : "false"); }
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+        }
     }
 }
 export component ProviderPanel inherits FocusScope {
+    callback pointer-moved(length, length);
     forward-focus: close-button;
     init => { close-button.focus(); }
     key-pressed(event) => {
@@ -152,7 +176,11 @@ export component ProviderPanel inherits FocusScope {
                         if AgentProviders.provider == "lmstudio": AgentText {
                             text: AgentProviders.model-catalog-note; color: Theme.ink-muted; font-size: Theme.text-small; wrap: word-wrap;
                         }
-                        RoleModel { role: "os"; label: "Chat"; selected: AgentProviders.os-updates; index: AgentProviders.role-index[3]; }
+                        RoleModel {
+                            role: "os"; label: "Chat"; selected: AgentProviders.os-updates; index: AgentProviders.role-index[3];
+                            offer-apply-all: true;
+                            pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                        }
                         RoleModel { role: "single"; label: "Single agent (OS and Project)"; selected: AgentProviders.single-agent; index: AgentProviders.role-index[4]; }
                         AgentText { text: "Swarm (OS and Project)"; color: Theme.ink; font-size: Theme.text-body; font-weight: 600; }
                         RoleModel { role: "orchestrator"; selected: AgentProviders.orchestrator; index: AgentProviders.role-index[0]; }

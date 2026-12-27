@@ -161,6 +161,19 @@ class WorkstationDeployTests(unittest.TestCase):
             with releases.update_lock(), self.assertRaisesRegex(releases.Refused, "already running"):
                 gui_deploy.install(stage, digest, tree, releases.installed())
 
+    def test_workstation_build_of_device_source_refuses_when_device_reverts_the_edit(self):
+        with Device() as device:
+            device.trusted_baseline()
+            previous = releases.installed()
+            stage, digest, tree = self.candidate(device)
+            with self.assertRaisesRegex(releases.Refused, "Nano source changed"):
+                gui_deploy.install(stage, digest, tree, previous, same_checkout=True)
+            self.assertEqual(releases.installed(), previous)
+            self.assertEqual((device.source / "app.slint").read_text(), "one\n")
+            (device.source / "app.slint").write_text("workstation edit\n")
+            gui_deploy.install(stage, digest, tree, previous, same_checkout=True)
+            self.assertEqual(releases.entry(releases.installed())["tree"], tree)
+
     def test_rejects_mismatched_payloads_before_switching_releases(self):
         with Device() as device:
             device.trusted_baseline()
@@ -243,16 +256,20 @@ class BuildRecoveryTests(unittest.TestCase):
     def run_build(self, results):
         with tempfile.TemporaryDirectory() as directory:
             cache = Path(directory) / "incremental"
-            (cache / "agx_gui-1").mkdir(parents=True)
+            desktop = cache / "agx_gui-1"
+            desktop.mkdir(parents=True)
+            dependency = cache / "agx_net-1"
+            dependency.mkdir()
             calls = []
             def compile():
-                calls.append(cache.exists())
+                calls.append(desktop.exists())
                 return results[len(calls) - 1]
             try:
                 update.build(compile, cache)
                 error = None
             except releases.Refused as refused:
                 error = str(refused)
+            self.assertTrue(dependency.exists())
             return calls, error
 
     def test_a_link_failure_is_retried_once_from_a_clean_cache(self):
@@ -267,6 +284,11 @@ class BuildRecoveryTests(unittest.TestCase):
 
     def test_ordinary_compile_errors_are_not_retried(self):
         calls, error = self.run_build([(1, "error[E0425]: cannot find value `x` in this scope\n")])
+        self.assertEqual(calls, [True])
+        self.assertIn("did not build", error)
+
+    def test_missing_system_library_symbol_does_not_retry_compilation(self):
+        calls, error = self.run_build([(1, "error: linking with cc failed\nundefined reference to `eglInitialize'\n")])
         self.assertEqual(calls, [True])
         self.assertIn("did not build", error)
 

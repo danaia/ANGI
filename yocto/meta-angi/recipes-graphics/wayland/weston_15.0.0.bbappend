@@ -2,6 +2,7 @@
 # OpenEmbedded's dependency and package definitions for the Jetson sysroot.
 PV = "15.0.1"
 SRC_URI[sha256sum] = "551d039bfb0c837ba5a4d027cdb8ee16bded0eedb789821f8025d8a64b791f6d"
+FILESEXTRAPATHS:prepend := "${THISDIR}/../../recipes-core/psplash/files:"
 FILESEXTRAPATHS:prepend := "${THISDIR}/../../../../buildroot/package/agx-wayland:${THISDIR}/files:"
 
 # 15.0.1 includes the GL fix. Keep OpenEmbedded's AML 1 VNC patch.
@@ -27,7 +28,7 @@ SRC_URI:append = " \
     file://angi-tiles.c file://angi-tile-geometry.c file://angi-volume.c \
     file://angi-tiles.h file://angi-mouse.c file://angi-wayland \
     file://agx-wayland-shell file://weston.ini file://agx-seat.conf \
-    file://install-cursors.sh \
+    file://install-cursors.sh file://psplash-angi.png \
     https://download.gnome.org/sources/adwaita-icon-theme/48/adwaita-icon-theme-48.1.tar.xz;name=cursor-theme \
 "
 SRC_URI[cursor-theme.sha256sum] = "cbfe9b86ebcd14b03ba838c49829f7e86a7b132873803b90ac10be7d318a6e12"
@@ -58,6 +59,7 @@ do_install:append() {
     install -Dm0755 "${UNPACKDIR}/agx-wayland-shell" "${D}${libexecdir}/agx-wayland-shell"
     ln -s agx-wayland-shell "${D}${libexecdir}/agx-gui-wayland"
     install -Dm0644 "${UNPACKDIR}/weston.ini" "${D}${datadir}/agx/wayland/weston.ini"
+    install -Dm0644 "${UNPACKDIR}/psplash-angi.png" "${D}${datadir}/agx/wayland/angi-background.png"
     install -Dm0644 "${UNPACKDIR}/agx-seat.conf" "${D}${systemd_system_unitdir}/seatd.service.d/agx-seat.conf"
     sh "${UNPACKDIR}/install-cursors.sh" "${UNPACKDIR}/adwaita-icon-theme-48.1" "${D}"
 }

@@ -42,6 +42,8 @@ export component Badge inherits Rectangle {
     in property <Tone> tone: Tone.neutral;
     in property <bool> dot: false;
     in property <image> icon;
+    in property <length> inset-left: Theme.badge-padding;
+    in property <length> inset-right: Theme.badge-padding;
     private property <color> ink: root.tone == Tone.accent ? Theme.on-accent
         : root.tone == Tone.success ? Theme.success-ink
         : root.tone == Tone.warning ? Theme.warning-ink
@@ -58,7 +60,7 @@ export component Badge inherits Rectangle {
     border-width: root.tone == Tone.neutral ? Theme.stroke-hair : 0px;
     border-color: Theme.line-strong;
     HorizontalLayout {
-        padding-left: 10px; padding-right: 10px;
+        padding-left: root.inset-left; padding-right: root.inset-right;
         spacing: 6px;
         if root.dot: VerticalLayout {
             alignment: center;

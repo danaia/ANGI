@@ -52,7 +52,7 @@ pub(super) fn bubble(mine: bool, failed: bool, text: &str) -> ChatMessage {
 }
 
 fn with_attachments(mine: bool, failed: bool, text: &str, attachments: Vec<ChatAttachment>) -> ChatMessage {
-    ChatMessage { mine, failed, text: text.into(), attachments: ModelRc::new(VecModel::from(attachments)) }
+    ChatMessage { mine, failed, text: text.into(), markdown: crate::agent_markdown::parse(text), attachments: ModelRc::new(VecModel::from(attachments)) }
 }
 
 pub(super) fn set_messages(chat: &AgentChat<'_>, messages: Vec<ChatMessage>) {

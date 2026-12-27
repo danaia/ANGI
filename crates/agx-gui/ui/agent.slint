@@ -105,6 +105,7 @@ export component AgentPanel inherits Rectangle {
     if !AgentWork.open && AgentProviders.open: ProviderPanel {
         x: root.width - root.drawer-width; width: root.drawer-width;
         y: workspace.header-height; height: max(0px, root.height - self.y);
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
     }
     if !AgentWork.open && AgentKnowledge.open: KnowledgePanel {
         x: 0px; width: root.width;

@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Heading2, Hint, Label, Button, ButtonVariant, SegmentedControl, TextField, Divider } from "pebble/pebble.slint";
+import { Theme, Heading2, Hint, Label, Button, ButtonVariant, SegmentedControl, TextField, Divider, Select } from "pebble/pebble.slint";
 
 export struct ShortcutRow { id: string, label: string, bindings: [string] }
 
@@ -18,6 +18,11 @@ export global KeyBindings {
     in property <string> message;
     in property <bool> conflict;
     in property <bool> can-accept;
+    in property <bool> dictation-available;
+    in property <bool> dictation-visible;
+    in property <[string]> dictation-options;
+    in property <int> dictation-key;
+    in property <string> dictation-error;
     in-out property <int> record-device;
     callback filter();
     callback edit(string, int);
@@ -27,6 +32,7 @@ export global KeyBindings {
     callback reset();
     callback cancel();
     callback commit(bool);
+    callback set-dictation-key(int);
 }
 
 export component KeyBindingsPage inherits Rectangle {
@@ -67,7 +73,25 @@ export component KeyBindingsPage inherits Rectangle {
                 padding: Theme.space-2;
                 spacing: Theme.space-3;
                 alignment: start;
-                if KeyBindings.rows.length == 0: Hint { text: "No matching actions."; }
+                if KeyBindings.rows.length == 0 && !KeyBindings.dictation-visible: Hint { text: "No matching actions."; }
+                if KeyBindings.dictation-visible: VerticalLayout {
+                    spacing: Theme.space-2;
+                    Divider { }
+                    Label { text: "Voxtype dictation"; }
+                    Hint { text: "Hold the key to record. Release it to type the transcript."; wrap: word-wrap; }
+                    Select {
+                        accessible-label: "Voxtype dictation key";
+                        model: KeyBindings.dictation-options;
+                        current-index: KeyBindings.dictation-key;
+                        selected(_) => {
+                            KeyBindings.set-dictation-key(self.current-index);
+                            self.current-index = KeyBindings.dictation-key;
+                        }
+                        changed has-focus => { if self.has-focus { root.reveal(self.absolute-position.y, self.height); } }
+                        pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                    }
+                    if KeyBindings.dictation-error != "": Hint { text: KeyBindings.dictation-error; wrap: word-wrap; }
+                }
                 for row in KeyBindings.rows: VerticalLayout {
                     spacing: Theme.space-2;
                     Divider { }

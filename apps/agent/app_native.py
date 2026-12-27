@@ -83,6 +83,16 @@ def copy_package(archive, asset, size):
     return digest.hexdigest()
 
 
+# Electron invokes xdg-open directly. Keep it private to the editor and its children.
+VSCODE_OPEN = '''#!/bin/sh
+[ "$#" -eq 1 ] || exit 1
+case "$1" in
+    https://*|http://*) exec /usr/bin/google-chrome "$1" ;;
+    *) exit 1 ;;
+esac
+'''
+
+
 RUNTIME = {
     'blender': '''if [ -r "$root/lib/nvidia_icd.json" ]; then
     export VK_DRIVER_FILES="$root/lib/nvidia_icd.json"
@@ -102,6 +112,10 @@ if [ -x /usr/libexec/agx-chromium/chromium ]; then
 fi
 ''',
     'vscode': '''export GDK_BACKEND=wayland
+if [ -x /usr/bin/google-chrome ]; then
+    export PATH="$root/commands:$PATH"
+    export BROWSER=/usr/bin/google-chrome
+fi
 export LD_LIBRARY_PATH="$root/runtime/lib"
 export XDG_DATA_DIRS="$root/runtime/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 set -- --ozone-platform=wayland --disable-setuid-sandbox "$@"
@@ -158,6 +172,8 @@ def command_wrapper(app_id, path):
 
 def wrapper_is_current(app_id, tree, program):
     try:
+        if app_id == 'vscode' and (tree / 'commands/xdg-open').read_text() != VSCODE_OPEN:
+            return False
         path = app_fetch.find_program(tree, program)
         return (tree / 'commands' / program.name).read_text() == command_wrapper(app_id, path)
     except (AppError, OSError, UnicodeError):
@@ -167,6 +183,10 @@ def wrapper_is_current(app_id, tree, program):
 def command_wrappers(app_id, tree, programs):
     commands = tree / 'commands'
     commands.mkdir()
+    if app_id == 'vscode':
+        opener = commands / 'xdg-open'
+        opener.write_text(VSCODE_OPEN)
+        opener.chmod(0o755)
     for name, path in programs.items():
         facade = commands / name
         facade.write_text(command_wrapper(app_id, path))

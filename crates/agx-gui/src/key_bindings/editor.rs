@@ -24,6 +24,7 @@ fn publish(ui: &AppWindow, map: &Mappings) {
     let view = ui.global::<KeyBindings>();
     let device = Device::from_index(view.get_device());
     let query = view.get_query().trim().to_lowercase();
+    super::dictation::filter(&view, device, &query);
     let mut rows = Vec::new();
     for entry in &map.entries {
         if device == Device::Keyboard && !matches!(entry.action, Action::Command(_)) {
@@ -171,6 +172,7 @@ fn commit(app: &mut App, edit: &Edit, remove: bool) -> std::io::Result<()> {
 
 pub(crate) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     app.borrow_mut().bindings.load();
+    super::dictation::install(ui);
     let editor = Rc::new(RefCell::new(Editor::default()));
     let view = ui.global::<KeyBindings>();
     publish(ui, &app.borrow().bindings);

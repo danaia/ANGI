@@ -511,6 +511,19 @@ class Cli(Case):
         installed = self.store.pkg / 'vscode' / 'current'
         self.assertEqual((installed / 'runtime/lib/libgtk-3.so.0').read_bytes(), ELF)
         self.assertTrue((installed / 'VSCode-linux-arm64/bin/code').is_file())
+        import subprocess
+        chrome = root / 'google-chrome'
+        chrome.write_text('#!/bin/sh\nprintf "%s" "$1"\n')
+        chrome.chmod(0o755)
+        for name in ('code', 'xdg-open'):
+            script = installed / 'commands' / name
+            script.write_text(script.read_text().replace('/usr/bin/google-chrome', str(chrome)))
+        vendor = installed / 'VSCode-linux-arm64/bin/code'
+        vendor.write_text('#!/bin/sh\nxdg-open "$TEST_URL"\n')
+        url = 'https://example.org/login?state=a%2Bb&next=$(echo bad)'
+        result = subprocess.check_output([self.store.bin / 'code'], env=dict(os.environ, TEST_URL=url))
+        self.assertEqual(result.decode(), url)
+        self.assertNotEqual(subprocess.call([installed / 'commands/xdg-open', '--no-sandbox']), 0)
 
     def _apps(self):
         from contextlib import redirect_stdout

@@ -1,5 +1,6 @@
 //! Desktop shortcut lookup and saved per-account overrides.
 mod catalog;
+mod dictation;
 mod editor;
 
 pub(super) use editor::install;

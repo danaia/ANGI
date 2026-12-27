@@ -329,7 +329,9 @@ index, and `app_platform.py` checks whether its releases are available on the
 running device. `app_fetch.py` resolves GitHub releases, verifies publisher
 downloads, and unpacks archives with size and path checks. `app_native.py`
 validates staged Buildroot packages, supplies launchers, and reads the Microsoft
-download pin for the separate VS Code archive. The `scripts/package-native-*.py`
+download pin for the separate VS Code archive. It also provides VS Code's
+private `xdg-open` for web links on devices with Google Chrome.
+The `scripts/package-native-*.py`
 scripts package the Pi 5 artifacts.
 
 `app_store.py` manages the per-account NVMe store, ledger, command symlinks,
@@ -366,6 +368,10 @@ per account. The editor owns recording, conflicts, and confirmation, while its
 pointer bridge routes mapped clicks from KMS and VNC into the existing desktop
 input engine. `ui/settings-key-bindings.slint` owns search and the keyboard and
 mouse lists. `ui/key-binding-dialog.slint` owns the focused input recorder.
+The Voxtype selector in `key_bindings/dictation.rs` saves the separate
+hold-to-record key preference. On the development Nano,
+`apps/voxtype/keyboard.py` applies that choice to connected HID keyboards
+while supervising the installed Voxtype daemon.
 
 Settings → Drivers lives in `agx-gui/ui/settings-drivers.slint`. The worker in
 `agx-gui/src/drivers/mod.rs` publishes the local scan and optional online results

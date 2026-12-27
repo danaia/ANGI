@@ -353,6 +353,8 @@ routes and output volume, `sound/meter.rs` samples the selected microphone while
 Sound is active, and `sound/tone.rs` generates the confirmation tone.
 `sound/hud.rs` owns the volume overlay's hold timer and its Wayland window.
 `ui/volume-hud.slint` shares the slide animation with the standalone desktop.
+`ui/dictation-hud.slint` draws animated particles while the same overlay tracks
+Voxtype’s recording and transcription state from the session runtime directory.
 Weston's `angi-volume.c` forwards media keys through the desktop session socket
 and positions the input-transparent overlay above native windows. The supervised
 `apps/sound/run.sh` starts PulseAudio, reconciles wired ALSA endpoints and

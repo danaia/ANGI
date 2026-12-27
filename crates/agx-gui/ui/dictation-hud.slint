@@ -1,0 +1,54 @@
+import { Theme, Label, Icon, Icons } from "pebble/pebble.slint";
+
+// Three strands travel toward the microphone. This indicates activity, not audio level.
+component Particles inherits Rectangle {
+    in property <bool> mirror;
+    in property <bool> listening;
+    private property <float> beat: mod(animation-tick(), 2400ms) / 2400ms;
+    for strand in 3: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        for i in 16: Rectangle {
+            private property <float> u: (i + strand * 0.28) / 16;
+            private property <angle> phase: (u * 1.2 - root.beat * 2) * 360deg + strand * 120deg;
+            private property <float> taper: Math.sin(u * 180deg);
+            private property <float> crest: (1 + Math.cos(phase)) / 2;
+            width: (1.5 + taper * (1 + crest * 1.5)) * 1px;
+            height: self.width;
+            x: (root.mirror ? 1 - u : u) * parent.width - self.width / 2;
+            y: (parent.height - self.height) / 2 + Math.sin(phase) * taper
+                * (root.listening ? (10 + 4 * Math.sin(root.beat * 360deg + u * 540deg)) * 1px : Theme.space-1);
+            border-radius: self.width / 2;
+            background: root.listening ? (crest > 0.6 ? Theme.success-ink : Theme.success) : Theme.ink-muted;
+        }
+    }
+}
+
+export component DictationHud inherits Rectangle {
+    in property <bool> listening;
+    private property <length> wing: max(0px, (root.width - status-row.width) / 2 - Theme.space-8);
+    if root.wing >= Theme.space-8: Particles {
+        x: Theme.space-4; width: root.wing; height: root.height;
+        listening: root.listening;
+    }
+    status-row := HorizontalLayout {
+        width: self.preferred-width;
+        x: (root.width - self.width) / 2;
+        height: root.height;
+        alignment: center;
+        spacing: Theme.space-2;
+        if root.listening: VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.mic; color: Theme.success-ink; width: Theme.space-5; height: Theme.space-5; }
+        }
+        Label {
+            text: root.listening ? "Listening" : "Transcribing";
+            vertical-alignment: center;
+            wrap: no-wrap;
+        }
+    }
+    if root.wing >= Theme.space-8: Particles {
+        x: root.width - Theme.space-4 - self.width; width: root.wing; height: root.height;
+        mirror: true; listening: root.listening;
+    }
+}

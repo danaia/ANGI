@@ -231,6 +231,7 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let _history_watch = crate::agent_history::install(&ui, &app);
     let _knowledge_watch = crate::agent_knowledge::install(&ui);
     let _files_watch = crate::files::install(&ui, &app);
+    let _local_chat_watch = crate::local_chat::install(&ui, &app);
     let _project_watch = crate::agent_project::install(&ui);
     let _bluetooth_watch = crate::bluetooth::install(&ui, &app);
     let _security_watch = crate::security::install(&ui, &app);

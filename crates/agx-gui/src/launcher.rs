@@ -118,6 +118,11 @@ fn catalogue(
             "Browse, search and organize files and folders",
             "files file manager folder explorer nautilus browse directory trash copy move",
         ),
+        (
+            "Local Chat",
+            "Chat with the AI models on this device",
+            "chat ai llm model qwen llama gpt assistant offline tokens",
+        ),
     ]) {
         entries.push(Entry {
             label: label.into(),
@@ -132,6 +137,8 @@ fn catalogue(
                 7
             } else if kind == Kind::Files {
                 15
+            } else if kind == Kind::LocalChat {
+                17
             } else {
                 kind.index() as i32
             },
@@ -305,7 +312,7 @@ fn results(
     let mut catalogue = catalogue(desktop, modifier, availability);
     let mut featured = Vec::new();
     if query.is_empty() && section == APPS {
-        for kind in [Kind::Web, Kind::Files, Kind::Terminal] {
+        for kind in [Kind::Web, Kind::Files, Kind::Terminal, Kind::LocalChat] {
             if let Some(index) = catalogue.iter().position(|entry| entry.command == Cmd::Open(kind)) {
                 featured.push(catalogue.remove(index));
             }

@@ -104,11 +104,12 @@ pub enum Kind {
     Settings,
     AgentAngi,
     Files,
+    LocalChat,
     TerminalWindow(u32),
     Native(u32),
 }
 impl Kind {
-    pub const ALL: [Kind; 12] = [
+    pub const ALL: [Kind; 13] = [
         Kind::Overview,
         Kind::Cpu,
         Kind::Memory,
@@ -121,6 +122,7 @@ impl Kind {
         Kind::Settings,
         Kind::AgentAngi,
         Kind::Files,
+        Kind::LocalChat,
     ];
     pub fn is_terminal(self) -> bool {
         matches!(self, Self::Terminal | Self::TerminalWindow(_))
@@ -147,6 +149,7 @@ impl Kind {
             Kind::Settings => "Settings",
             Kind::AgentAngi => "Agent Angi",
             Kind::Files => "Files",
+            Kind::LocalChat => "Local Chat",
             Kind::Native(_) => "Application",
         }
     }

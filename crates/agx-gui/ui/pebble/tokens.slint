@@ -27,6 +27,15 @@ export global Theme {
     out property <float> top-bar-default-opacity: 0.72;
     in property <float> top-bar-opacity: top-bar-default-opacity;
     out property <color> surface-translucent: top-bar-surface.with-alpha(top-bar-opacity);
+    // Optional per-panel colours from the account's style overrides, indexed by window kind (wm::Kind);
+    // transparent means none. src/appearance/theme_overrides.rs sets them.
+    in property <[color]> panel-light-colors;
+    in property <[color]> panel-dark-colors;
+    pure function panel-override(kind: int) -> color { dark ? panel-dark-colors[kind] : panel-light-colors[kind] }
+    public pure function panel-surface(kind: int) -> color {
+        panel-override(kind) == transparent ? surface : panel-override(kind)
+    }
+    out property <color> desktop-ground: panel-override(13) == transparent ? background : panel-override(13);
     // ── Colour: strokes ─────────────────────────────────────────────────────────────────────
     out property <color> line: dark ? #2c2c2c : #e3e3e1;
     out property <color> line-strong: dark ? #454545 : #c4c4c1;

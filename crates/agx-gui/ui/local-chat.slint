@@ -1,0 +1,315 @@
+// Local Chat: a conversation with a language model stored on this device. src/local_chat/ runs it.
+import { MarkdownBlock, MarkdownView } from "agent-markdown.slint";
+import { HoverDwell, HoverTip } from "hover-tip.slint";
+import { ChatActionSwitch } from "local-chat-mode.slint";
+import { Theme, Icons, IconButton, Button, ButtonVariant, Select, Heading2, Hint } from "pebble/pebble.slint";
+
+export struct LocalMessage {
+    mine: bool,
+    failed: bool,
+    text: string,
+    markdown: [MarkdownBlock],
+    // The speed line under a reply, such as "21.4 tokens/s · 132 tokens".
+    note: string,
+    // The change this reply made (0 for none), which its Undo button takes back.
+    change: int,
+    undone: bool,
+    // A request only Agent Angi could carry out, offered to it with a button; "" for none.
+    handoff: string,
+}
+
+export global LocalChat {
+    in property <[LocalMessage]> messages;
+    in property <[string]> models;
+    in-out property <int> model-index: 0;
+    // "" when idle, "loading" while the model starts, "replying" while it writes.
+    in property <string> phase;
+    in-out property <string> draft;
+    // Chat answers questions; Action lets the model change ANGI's settings (src/local_chat/actions/).
+    in-out property <bool> acting;
+    // The newest change that can still be undone, 0 when there is none.
+    in property <int> last-change;
+    in property <string> last-change-text;
+    callback undo(int);
+    callback hand-off(string);
+    callback send(string);
+    callback stop();
+    callback new-chat();
+    callback model-selected();
+    callback activate();
+}
+
+component MessageText inherits TextInput {
+    single-line: false;
+    read-only: true;
+    wrap: word-wrap;
+    font-family: "Noto Sans";
+    font-size: Theme.text-label;
+    color: Theme.ink;
+    selection-background-color: Theme.selection;
+    selection-foreground-color: Theme.ink;
+    vertical-stretch: 0;
+}
+
+component Turn inherits VerticalLayout {
+    in property <LocalMessage> message;
+    callback pointer-moved(length, length);
+    if root.message.mine: HorizontalLayout {
+        alignment: end;
+        Rectangle {
+            max-width: root.width * 0.8;
+            border-radius: Theme.radius-md;
+            background: Theme.surface-muted;
+            VerticalLayout {
+                padding-left: Theme.space-4; padding-right: Theme.space-4;
+                padding-top: Theme.space-3; padding-bottom: Theme.space-3;
+                MessageText { text: root.message.text; }
+            }
+        }
+    }
+    if root.message.failed: MessageText { text: root.message.text; color: Theme.danger; }
+    if !root.message.mine && !root.message.failed: VerticalLayout {
+        spacing: Theme.space-2;
+        MarkdownView { blocks: root.message.markdown; }
+        if root.message.change != 0 && root.message.undone: Hint { text: "Undone"; }
+        if root.message.change != 0 && !root.message.undone: HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Undo";
+                enabled: LocalChat.phase == "";
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                clicked => { LocalChat.activate(); LocalChat.undo(root.message.change); }
+            }
+        }
+        if root.message.handoff != "": HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Ask Agent Angi";
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                clicked => { LocalChat.hand-off(root.message.handoff); }
+            }
+        }
+        if root.message.note != "": Text {
+            text: root.message.note;
+            color: Theme.ink-muted;
+            font-size: Theme.text-small;
+        }
+    }
+}
+
+component Transcript inherits Rectangle {
+    callback pointer-moved(length, length);
+    // Follow the reply until the person scrolls up to read; returning to the end follows again.
+    property <bool> follow: true;
+    property <bool> waiting: LocalChat.phase != ""
+        && (LocalChat.messages.length == 0 || LocalChat.messages[LocalChat.messages.length - 1].mine);
+    clip: true;
+    public function follow-end() {
+        root.follow = true;
+        flick.content-y = min(0px, flick.height - flick.content-height);
+    }
+    flick := Flickable {
+        width: root.width; height: root.height;
+        content-width: self.width;
+        content-height: max(self.height, turns.preferred-height);
+        flicked => { root.follow = self.content-y <= self.height - self.content-height + Theme.space-6; }
+        changed content-height => { if root.follow { root.follow-end(); } }
+        changed height => { if root.follow { root.follow-end(); } }
+        turns := VerticalLayout {
+            width: parent.width;
+            padding-top: Theme.space-6; padding-bottom: Theme.space-6;
+            padding-left: Theme.space-1; padding-right: Theme.space-2;
+            spacing: Theme.space-6;
+            alignment: start;
+            for message in LocalChat.messages: Turn {
+                message: message;
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            if root.waiting: Hint {
+                text: LocalChat.phase == "loading" ? "Loading " + LocalChat.models[LocalChat.model-index] + "…" : "Working…";
+            }
+        }
+    }
+}
+
+component Composer inherits Rectangle {
+    in property <bool> active;
+    property <bool> busy: LocalChat.phase != "";
+    property <bool> can-send: !root.busy && LocalChat.draft != "" && LocalChat.models.length > 0;
+    callback sent();
+    callback pointer-moved(length, length);
+    forward-focus: input;
+    public function focus-input() { input.focus(); }
+    function submit() {
+        if !root.can-send { return; }
+        LocalChat.send(LocalChat.draft);
+        LocalChat.draft = "";
+        root.sent();
+    }
+    changed active => { if root.active { input.focus(); } }
+    init => { if root.active { input.focus(); } }
+    height: field.height + 2 * Theme.space-2;
+    border-radius: Theme.radius-lg;
+    border-width: input.has-focus ? Theme.stroke-rule : Theme.stroke-hair;
+    border-color: input.has-focus ? Theme.ink : Theme.line-strong;
+    background: Theme.surface;
+    field := Flickable {
+        x: Theme.space-5; y: Theme.space-2;
+        width: max(0px, parent.width - Theme.space-5 - 36px - 2 * Theme.space-2);
+        height: clamp(input.preferred-height + 2 * Theme.space-2, 36px, 148px);
+        content-width: self.width;
+        content-height: max(self.height, input.preferred-height + 2 * Theme.space-2);
+        if LocalChat.draft == "": Text {
+            y: input.y; width: parent.width; height: input.height;
+            text: LocalChat.acting ? "Describe a change, such as “make the memory panel blue”"
+                : "Message " + LocalChat.models[LocalChat.model-index];
+            color: Theme.ink-muted; font-size: Theme.text-label; overflow: elide;
+        }
+        input := TextInput {
+            y: Theme.space-2; width: parent.width;
+            height: max(self.preferred-height, field.height - 2 * Theme.space-2);
+            text <=> LocalChat.draft;
+            single-line: false; wrap: word-wrap;
+            font-family: "Noto Sans"; font-size: Theme.text-label; color: Theme.ink;
+            selection-background-color: Theme.selection; selection-foreground-color: Theme.ink;
+            accessible-label: LocalChat.acting ? "Change to make" : "Message";
+            key-pressed(event) => {
+                if event.text == Key.Return && !event.modifiers.shift { root.submit(); return accept; }
+                if event.text == Key.Escape && root.busy { LocalChat.stop(); return accept; }
+                reject
+            }
+            cursor-position-changed(position) => {
+                if position.y + field.content-y < 0px {
+                    field.content-y = min(0px, -position.y);
+                } else if position.y + field.content-y > field.height - 36px {
+                    field.content-y = max(field.height - field.content-height, field.height - position.y - 36px);
+                }
+            }
+        }
+    }
+    action := IconButton {
+        x: parent.width - self.width - Theme.space-2;
+        y: parent.height - self.height - Theme.space-2;
+        icon: root.busy ? Icons.stop : Icons.arrow-up;
+        label: root.busy ? "Stop" : "Send";
+        active: true;
+        enabled: root.busy || root.can-send;
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
+        clicked => {
+            dwell.dismiss();
+            if root.busy { LocalChat.stop(); } else { root.submit(); }
+            input.focus();
+        }
+    }
+    dwell := HoverDwell { hovered: action.has-hover; }
+    HoverTip {
+        shown: dwell.ready;
+        text: action.label;
+        width: 60px;
+        x: root.width - self.width;
+        y: -self.height - Theme.space-2;
+    }
+}
+
+export component LocalChatPanel inherits Rectangle {
+    in property <bool> active;
+    callback pointer-moved(length, length);
+    property <length> inset: root.width >= 600px ? Theme.space-6 : Theme.space-4;
+    property <length> column: max(0px, min(752px, root.width - 2 * root.inset));
+    property <int> hint: -1;
+    property <bool> has-models: LocalChat.models.length > 0;
+    background: Theme.panel-surface(12);
+    clip: true;
+
+    TouchArea {
+        changed mouse-x => { root.pointer-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+        changed mouse-y => { root.pointer-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+        pointer-event(e) => { if e.kind == PointerEventKind.down { LocalChat.activate(); composer.focus-input(); } }
+    }
+    header := HorizontalLayout {
+        x: root.inset; y: Theme.space-3;
+        width: max(0px, root.width - 2 * root.inset); height: 40px;
+        spacing: Theme.space-3;
+        z: 1;
+        if root.has-models: Select {
+            width: min(240px, max(100px, root.width - 2 * root.inset - 124px - 180px));
+            model: LocalChat.models;
+            current-index <=> LocalChat.model-index;
+            enabled: LocalChat.phase == "";
+            accessible-label: "Model";
+            pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            selected(_) => { LocalChat.activate(); LocalChat.model-selected(); composer.focus-input(); }
+        }
+        if root.has-models: VerticalLayout {
+            alignment: center;
+            mode := ChatActionSwitch {
+                acting <=> LocalChat.acting;
+                enabled: LocalChat.phase == "";
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                selected => { LocalChat.activate(); composer.focus-input(); }
+                hint-changed(index) => { root.hint = index; }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if LocalChat.messages.length > 0: VerticalLayout {
+            alignment: center;
+            Button {
+                text: "New chat";
+                variant: ButtonVariant.secondary;
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                clicked => { LocalChat.activate(); LocalChat.new-chat(); composer.focus-input(); }
+            }
+        }
+    }
+    transcript := Transcript {
+        x: (root.width - self.width) / 2; y: header.y + header.height + Theme.space-2;
+        width: root.column;
+        height: max(0px, composer.y - self.y - Theme.space-2);
+        visible: LocalChat.messages.length > 0;
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
+    }
+    if LocalChat.messages.length == 0: VerticalLayout {
+        x: (root.width - self.width) / 2; y: transcript.y;
+        width: root.column; height: transcript.height;
+        alignment: center;
+        spacing: Theme.space-2;
+        Heading2 {
+            text: !root.has-models ? "No local models" : LocalChat.acting ? "What should I change?" : "What can I help with?";
+            horizontal-alignment: center;
+        }
+        Hint {
+            text: LocalChat.acting && root.has-models ? "Colors, hiding parts such as the logo, theme, night light, volume and mouse. Every change can be undone."
+                : root.has-models ? "Ask about ANGI or anything else. Replies are written on this device and can be wrong."
+                : "This device has no language model or model server installed.";
+            horizontal-alignment: center;
+        }
+        if root.has-models && LocalChat.acting && LocalChat.last-change != 0: VerticalLayout {
+            padding-top: Theme.space-4;
+            spacing: Theme.space-3;
+            Hint { text: "Last change: " + LocalChat.last-change-text; horizontal-alignment: center; }
+            HorizontalLayout {
+                alignment: center;
+                Button {
+                    text: "Undo last change";
+                    pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                    clicked => { LocalChat.activate(); LocalChat.undo(LocalChat.last-change); composer.focus-input(); }
+                }
+            }
+        }
+    }
+    composer := Composer {
+        x: (root.width - self.width) / 2; y: root.height - self.height - (root.height >= 420px ? Theme.space-5 : Theme.space-3);
+        width: root.column;
+        visible: root.has-models;
+        active: root.active;
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
+        sent => { transcript.follow-end(); }
+    }
+    HoverTip {
+        shown: root.hint >= 0;
+        x: root.inset; y: header.y + header.height + Theme.space-1; z: 2;
+        width: min(320px, root.width - 2 * root.inset);
+        text: root.hint == 1 ? "Action: say what to change in ANGI. Every change can be undone."
+            : "Chat: ask questions. Nothing on this device is changed.";
+    }
+}

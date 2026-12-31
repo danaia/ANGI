@@ -13,6 +13,7 @@ mod key_bindings;
 mod keymap;
 mod launcher;
 mod library;
+mod local_chat;
 mod login;
 mod memory_processes;
 mod open_request;
@@ -108,6 +109,10 @@ fn main() -> ExitCode {
     }
     if std::env::args().nth(1).as_deref() == Some("--prepare-drivers") {
         return drivers::provision::run_for_settings();
+    }
+    if std::env::args().nth(1).as_deref() == Some("--weston-display-output") {
+        settings::displays::weston_output();
+        return ExitCode::SUCCESS;
     }
     prepare_display();
     if let Err(error) = graphics::initialize() {

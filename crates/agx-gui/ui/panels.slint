@@ -1,4 +1,5 @@
 // System panels: Overview (device and storage), CPU & safety, Memory, Network, Hardware, System.
+import { VisibleItems } from "visible-items.slint";
 import { Theme, Icons, Badge, Tone, Progress, Well, Divider, Button, ButtonVariant, IconButton, Label, Hint } from "pebble/pebble.slint";
 import { Sys } from "data.slint";
 import { StorageCategories, StorageMap, StorageView } from "storage.slint";
@@ -69,7 +70,7 @@ export component OverviewPanel inherits Rectangle {
     callback refresh-desktop();
     private property <length> pad: root.width < 520px ? Theme.space-4 : Theme.space-6;
     // Short tiles drop the device summary so the storage map keeps its room.
-    private property <bool> short: root.height < 400px;
+    private property <bool> short: root.height < 400px || (!VisibleItems.device-details && !VisibleItems.angi-logo);
     DesktopInput {
         cursor: root.cursor;
         hide-cursor: root.hide-cursor;
@@ -80,7 +81,7 @@ export component OverviewPanel inherits Rectangle {
         x: root.pad; y: Theme.space-5;
         width: max(0px, root.width - 2 * root.pad); height: 112px;
         spacing: Theme.space-4;
-        VerticalLayout {
+        if VisibleItems.device-details: VerticalLayout {
             spacing: 2px;
             Row { label: "Host"; value: Sys.hostname; }
             Row { label: "Board"; value: Sys.board; }
@@ -88,7 +89,7 @@ export component OverviewPanel inherits Rectangle {
             Row { label: "Uptime"; value: Sys.uptime; }
             Row { label: "Address"; value: Sys.primary-ip; }
         }
-        VerticalLayout {
+        if VisibleItems.angi-logo: VerticalLayout {
             alignment: start;
             Image {
                 source: @image-url("../../../brand/brand-bug.svg");
@@ -137,7 +138,7 @@ export component OverviewPanel inherits Rectangle {
                 pointer-moved(x, y) => { root.pointer-moved(x, y); }
             }
             // Legend: tone, dot and words, never colour alone.
-            HorizontalLayout {
+            if VisibleItems.storage-legend: HorizontalLayout {
                 spacing: Theme.space-2;
                 alignment: start;
                 Text { text: "File size"; color: Theme.ink-muted; font-size: Theme.text-small; vertical-alignment: center; }

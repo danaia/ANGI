@@ -1,4 +1,5 @@
 //! Per-account mouse preferences, live native configuration and durable storage.
+pub(crate) mod displays;
 use crate::{AppWindow, MouseSettings};
 use slint::ComponentHandle;
 use std::{
@@ -132,6 +133,7 @@ fn populate(ui: &AppWindow, mouse: &Mouse) {
     settings.set_scroll_speed(mouse.scroll as f32);
 }
 pub fn install(ui: &AppWindow) -> std::rc::Rc<slint::Timer> {
+    displays::install(ui);
     let save_timer = std::rc::Rc::new(slint::Timer::default());
     let pending = save_timer.clone();
     MOUSE.with(|mouse| populate(ui, &mouse.borrow()));

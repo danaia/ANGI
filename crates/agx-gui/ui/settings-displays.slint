@@ -1,0 +1,96 @@
+import { Theme, Heading2, Title, Label, Hint, Button, ButtonVariant, Select, Divider, Dialog } from "pebble/pebble.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export global DisplaySettings {
+    in-out property <string> monitor;
+    in-out property <string> current;
+    in-out property <[string]> modes;
+    in-out property <int> selected;
+    in-out property <string> status;
+    in-out property <bool> native;
+    in-out property <int> seconds;
+    callback scan();
+    callback apply();
+    callback confirm(bool);
+}
+
+export component DisplaysPage inherits Rectangle {
+    callback pointer-moved(length, length);
+    public function focus-first() {
+        if choice.enabled { choice.focus(); } else { detect.focus(); }
+    }
+    if root.width < 208px: Hint {
+        x: Theme.space-2;
+        width: max(0px, parent.width - 2 * Theme.space-2);
+        text: "Expand Settings to see display modes.";
+        vertical-alignment: center;
+    }
+    scroll := ScrollView {
+        visible: root.width >= 208px;
+        width: parent.width;
+        height: parent.height;
+        content-width: self.width;
+        VerticalLayout {
+            padding: root.width < 280px ? Theme.space-2 : root.width < 540px ? Theme.space-4 : Theme.space-6;
+            spacing: Theme.space-4;
+            alignment: start;
+            Heading2 { text: "Displays"; }
+            VerticalLayout {
+                spacing: Theme.space-1;
+                Label { text: DisplaySettings.monitor; wrap: word-wrap; }
+                Hint { text: DisplaySettings.current; wrap: word-wrap; }
+            }
+            Divider {}
+            Label { text: "Resolution and refresh rate"; wrap: word-wrap; }
+            choice := Select {
+                accessible-label: "Resolution and refresh rate";
+                model: DisplaySettings.modes;
+                enabled: self.model.length > 1;
+                current-index <=> DisplaySettings.selected;
+                selected(_) => { DisplaySettings.status = ""; }
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            Hint {
+                wrap: word-wrap;
+                text: DisplaySettings.status != "" ? DisplaySettings.status
+                    : DisplaySettings.native ? "Save your work first. Testing restarts the desktop and closes open apps. The previous mode returns after 20 seconds unless you keep the change."
+                    : "The new mode takes effect the next time you sign in to Full Desktop.";
+            }
+            apply := Button {
+                text: DisplaySettings.native ? "Test resolution" : "Save resolution";
+                variant: ButtonVariant.primary;
+                enabled: choice.enabled;
+                clicked => { DisplaySettings.apply(); }
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+            detect := Button {
+                text: "Detect display";
+                clicked => { DisplaySettings.scan(); }
+                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            }
+        }
+    }
+}
+
+export component DisplayTrial inherits Dialog {
+    callback pointer-moved(length, length);
+    scrim-pointer(x, y) => { root.pointer-moved(x, y); }
+    card-height: 240px;
+    VerticalLayout {
+        padding: Theme.space-6;
+        spacing: Theme.space-3;
+        Title { text: "Keep this resolution?"; }
+        Hint { text: "Returning to your previous resolution in " + DisplaySettings.seconds + " seconds."; wrap: word-wrap; }
+        Button {
+            text: "Keep resolution";
+            variant: ButtonVariant.primary;
+            clicked => { DisplaySettings.confirm(true); }
+            pointer-moved(x, y) => { root.pointer-moved(x, y); }
+        }
+        Button {
+            text: "Revert";
+            clicked => { DisplaySettings.confirm(false); }
+            pointer-moved(x, y) => { root.pointer-moved(x, y); }
+        }
+    }
+}

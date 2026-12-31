@@ -9,7 +9,7 @@ use slint::ComponentHandle;
 use std::{fs, io};
 
 mod theme_overrides;
-pub(super) use theme_overrides::watch as watch_theme_overrides;
+pub(super) use theme_overrides::{current as overrides, edit as edit_overrides, watch as watch_theme_overrides};
 
 const FILE: &str = "appearance.conf";
 const DEFAULT_WARMTH: u8 = 40;

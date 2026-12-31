@@ -83,7 +83,7 @@ fi
 if ((BUILD)); then
     say "Send source to $BUILD_HOST"
     rsync -a --relative --exclude target --exclude .cache --exclude __pycache__ \
-        crates Cargo.toml Cargo.lock rust-toolchain.toml brand apps/agent/apps.json \
+        crates Cargo.toml Cargo.lock rust-toolchain.toml brand apps/agent/apps.json apps/agent/skills/angi-os/manifest.json \
         "$BUILD_HOST:$BUILD_TREE/"
     say "Compile on $BUILD_HOST (the Buildroot packages only, no image)"
     ssh -o BatchMode=yes "$BUILD_HOST" bash -s -- "$BUILD_TREE" "$BOARD" "$JOBS" <<'REMOTE'

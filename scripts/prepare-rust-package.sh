@@ -12,6 +12,7 @@ if [[ ${1:-} == --desktop ]]; then
     vendor_options+=(--sync "$SOURCE/crates/agx-gui/Cargo.toml")
     install -D -m 644 "$SOURCE/brand/pebble-line/tokens.json" "$STAGE/brand/pebble-line/tokens.json"
     install -D -m 644 "$SOURCE/apps/agent/apps.json" "$STAGE/apps/agent/apps.json"
+    install -D -m 644 "$SOURCE/apps/agent/skills/angi-os/manifest.json" "$STAGE/apps/agent/skills/angi-os/manifest.json"
     install -m 644 "$SOURCE/brand/brand-mark-text.svg" "$STAGE/brand/brand-mark-text.svg"
 fi
 "$ROOT/scripts/cargo.sh" vendor --locked --versioned-dirs --manifest-path "$SOURCE/Cargo.toml" \

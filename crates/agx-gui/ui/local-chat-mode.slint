@@ -1,0 +1,59 @@
+// The Chat and Action switch in Local Chat, in the style of Agent Angi's ModeSwitch (agent-scope.slint).
+import { HoverDwell } from "hover-tip.slint";
+import { Theme } from "pebble/pebble.slint";
+
+export component ChatActionSwitch inherits Rectangle {
+    in-out property <bool> acting;
+    in property <bool> enabled: true;
+    callback selected();
+    callback pointer-moved(length, length);
+    // The segment to explain in a tooltip (0 Chat, 1 Action), or -1.
+    callback hint-changed(int);
+    width: 168px; height: 38px;
+    border-radius: self.height / 2; border-width: Theme.stroke-hair; border-color: Theme.line;
+    background: Theme.surface-muted;
+    opacity: root.enabled ? 1 : 0.6;
+    for label[index] in ["Chat", "Action"]: segment := Rectangle {
+        property <bool> chosen: root.acting == (index == 1);
+        function choose() {
+            if !root.enabled { return; }
+            root.acting = index == 1;
+            dwell.dismiss();
+            root.selected();
+        }
+        x: 3px + index * (parent.width - 6px) / 2; y: 3px;
+        width: (parent.width - 6px) / 2; height: parent.height - 6px;
+        border-radius: self.height / 2;
+        background: segment.chosen ? Theme.surface : transparent;
+        border-width: keys.has-focus ? Theme.stroke-focus : segment.chosen ? Theme.stroke-hair : 0px;
+        border-color: keys.has-focus ? Theme.focus : Theme.line-strong;
+        accessible-role: button;
+        accessible-label: label;
+        accessible-checkable: true;
+        accessible-checked: segment.chosen;
+        accessible-action-default => { segment.choose(); }
+        Text {
+            text: label; font-size: Theme.text-body-sm; font-weight: 500;
+            horizontal-alignment: center; vertical-alignment: center;
+            color: segment.chosen || pointer.has-hover ? Theme.ink : Theme.ink-muted;
+        }
+        keys := FocusScope {
+            enabled: root.enabled;
+            key-pressed(event) => {
+                if event.text == Key.Return || event.text == " " { segment.choose(); return accept; }
+                reject
+            }
+            pointer := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: MouseCursor.pointer;
+                changed mouse-x => { root.pointer-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+                changed mouse-y => { root.pointer-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+                clicked => { segment.choose(); }
+            }
+        }
+        dwell := HoverDwell {
+            hovered: pointer.has-hover;
+            changed ready => { root.hint-changed(self.ready ? index : -1); }
+        }
+    }
+}

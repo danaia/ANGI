@@ -10,6 +10,7 @@ import { SoundPage, SoundSettings } from "settings-sound.slint";
 import { AiPage } from "settings-ai.slint";
 import { SecurityPage, SecuritySettings } from "security.slint";
 import { DriverRow, DriversPage, DriversSettings } from "settings-drivers.slint";
+import { DisplaysPage, DisplaySettings } from "settings-displays.slint";
 import { NetworkPage, NetworkSettings } from "settings-network.slint";
 
 export { BluetoothSettings, BtDevice, BtApproval, AppearanceSettings, SoundSettings, SecuritySettings, DriverRow, DriversSettings, NetworkSettings }
@@ -23,7 +24,7 @@ export global MouseSettings {
     in-out property <string> status: "Changes apply immediately and are saved for your account";
     in-out property <bool> native: false;
     in-out property <int> focus-serial: 0;
-    // Chosen Settings page: 0 Mouse & pointer, 1 Bluetooth, 2 Appearance, 3 Sound, 4 Key bindings, 5 AI, 6 Security, 7 Drivers, 8 Network. Kept here because the desktop
+    // Chosen Settings page: 0 Mouse & pointer, 1 Bluetooth, 2 Appearance, 3 Sound, 4 Key bindings, 5 AI, 6 Security, 7 Drivers, 8 Network, 9 Displays. Kept here because the desktop
     // rebuilds the panel whenever its window moves in the list (maximize, another app opening), which
     // would otherwise send the person back to the first page.
     in-out property <int> page: 0;
@@ -65,7 +66,7 @@ export component SettingsPanel inherits Rectangle {
     changed request => { if (root.active) { root.focus-current(); } }
     changed active => { if (root.active) { root.focus-current(); } else { root.focus-step = -1; } }
     callback pointer-moved(length, length);
-    background: Theme.surface;
+    background: Theme.panel-surface(9);
     clip: true;
     property <int> focus-step: -1;
     property <bool> narrow: root.width < 620px;
@@ -83,8 +84,10 @@ export component SettingsPanel inherits Rectangle {
     changed drivers-showing => { if (self.drivers-showing) { DriversSettings.open(); } }
     property <bool> network-showing: root.active && root.page == 8;
     changed network-showing => { NetworkSettings.active = self.network-showing; }
+    property <bool> displays-showing: root.active && root.page == 9;
+    changed displays-showing => { if self.displays-showing { DisplaySettings.scan(); } }
     function show-page(index: int) {
-        if (index == root.page || index < 0 || index > 8) { return; }
+        if (index == root.page || index < 0 || index > 9) { return; }
         root.page = index;
         root.focus-step = -1;
         if index == 4 { binding-page.focus-first(); } else { keys.focus(); }
@@ -106,6 +109,7 @@ export component SettingsPanel inherits Rectangle {
         if (root.focus-step == 3) { keys.focus(); }
     }
     function next-control(backwards: bool) {
+        if root.page == 9 { displays-page.focus-first(); return; }
         if root.page == 8 { network-page.focus-first(); return; }
         if root.page == 7 { if (!DriversSettings.busy) { drivers-page.focus-check(); } return; }
         if root.page == 4 { binding-page.focus-first(); return; }
@@ -144,6 +148,7 @@ export component SettingsPanel inherits Rectangle {
         SoundSettings.active = root.sound-showing;
         SecuritySettings.active = root.security-showing;
         NetworkSettings.active = root.network-showing;
+        if root.displays-showing { DisplaySettings.scan(); }
         if (root.drivers-showing) { DriversSettings.open(); }
         if (root.active) { root.focus-current(); }
     }
@@ -156,13 +161,13 @@ export component SettingsPanel inherits Rectangle {
         focus-gained(reason) => { if (reason == FocusReason.tab-navigation && root.focus-step < 0) { root.next-control(false); } }
         key-pressed(e) => {
             if (e.modifiers.meta || e.modifiers.alt || e.modifiers.control) { return reject; }
-            if root.page != 4 && root.page != 6 && root.page != 8 && (e.text == Key.Tab || e.text == Key.Backtab) {
+            if root.page != 4 && root.page != 6 && root.page != 8 && root.page != 9 && (e.text == Key.Tab || e.text == Key.Backtab) {
                 root.next-control(e.modifiers.shift || e.text == Key.Backtab);
                 return accept;
             }
             if (e.text == Key.PageDown) { root.show-page(root.page + 1); return accept; }
             if (e.text == Key.PageUp) { root.show-page(root.page - 1); return accept; }
-            if root.page == 4 || root.page == 6 || root.page == 7 || root.page == 8 { return reject; }
+            if root.page == 4 || root.page == 6 || root.page == 7 || root.page == 8 || root.page == 9 { return reject; }
             if (root.page == 1 && bluetooth-page.key(e.text)) { return accept; }
             if (e.text == Key.Escape) { keys.focus(); }
             accept
@@ -190,8 +195,9 @@ export component SettingsPanel inherits Rectangle {
                             { label: "Key bindings", icon: Icons.keyboard },
                             { label: "AI", icon: Icons.sparkle },
                             { label: "Security", icon: Icons.lock },
-                            { label: "Drivers", icon: Icons.monitor },
+                            { label: "Drivers", icon: Icons.settings },
                             { label: "Network", icon: Icons.graph },
+                            { label: "Displays", icon: Icons.monitor },
                         ]: NavItem {
                             text: item.label; icon: item.icon;
                             current: root.page == index;
@@ -372,6 +378,11 @@ export component SettingsPanel inherits Rectangle {
                         compact: root.narrow;
                         pointer-moved(x, y) => { root.moved(x, y); }
                     }
+                    displays-page := DisplaysPage {
+                        width: parent.width; height: parent.height;
+                        visible: root.page == 9;
+                        pointer-moved(x, y) => { root.moved(x, y); }
+                    }
                     network-page := NetworkPage {
                         width: parent.width; height: parent.height;
                         visible: root.page == 8;
@@ -393,10 +404,10 @@ export component SettingsPanel inherits Rectangle {
                     }
                 }
             }
-            Divider { visible: root.page != 4 && root.page != 7; }
+            Divider { visible: root.page != 4 && root.page != 7 && root.page != 9; }
             // Footer: status on the left, page actions on the right (stacked when narrow).
             Rectangle {
-                visible: root.page != 4 && root.page != 7;
+                visible: root.page != 4 && root.page != 7 && root.page != 9;
                 height: !self.visible ? 0px : root.width < 500px ? 152px : 60px;
                 Text {
                     visible: root.width < 500px || root.width >= 640px;

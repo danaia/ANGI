@@ -87,6 +87,24 @@ pub(crate) fn media_key(action: VolumeAction, pressed: bool) -> bool {
     })
 }
 
+/// The default output's volume in percent, 0 when muted. Asks the sound server, so not for the UI thread.
+pub(crate) fn level() -> Option<i32> {
+    let volume = pulse::snapshot().ok()?.volume?;
+    Some(if volume.muted { 0 } else { volume.percent })
+}
+
+/// Set the default output's volume in the background.
+pub(crate) fn set_level(percent: i32) {
+    std::thread::spawn(move || {
+        let result = pulse::snapshot().map_err(|()| "Sound is unavailable").and_then(|state| {
+            pulse::change_volume(VolumeAction::Set { device: state.outputs.selected, percent })
+        });
+        if let Err(error) = result {
+            eprintln!("agx-gui: volume: {error}");
+        }
+    });
+}
+
 #[derive(Clone, Copy)]
 enum Control {
     Output,

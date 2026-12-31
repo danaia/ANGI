@@ -267,6 +267,20 @@ the affected files on the running root filesystem, restart the affected service,
 and verify the new behavior. After reinstalling ANGI or changing its host key,
 verify the new fingerprint on nano before updating the workstation pin.
 
+### Local Chat
+
+**Applications → Apps → Local Chat** talks to the models stored on this device. Choose a model at the top
+left; each reply shows the tokens per second that llama.cpp measured. The first message loads the model,
+which takes several seconds. Closing the window frees its memory.
+
+The desktop looks for `.gguf` files in `/var/lib/agx-data/models` and its immediate folders, and starts
+`/var/lib/agx-data/llama/llama-server`. Install that launcher from `apps/local-chat/llama-server.sh`; it sets
+the CUDA library path for the llama.cpp build in `/var/lib/agx-data/llama.cpp/build-cuda`. Files whose names
+start with `mtp-` use their built-in draft head. `AGX_LOCAL_MODELS` and `AGX_LLAMA_SERVER` override both
+paths. The server log is `~/.cache/agx/local-chat.log`. The Chat and
+Action switch beside the model decides whether the model answers or changes ANGI's settings; changes can be undone. The models, the launcher and the llama.cpp build are
+on the data volume and are not part of the image.
+
 ### Boot logo
 
 The ANGI image uses PSplash to show the Bug from `brand/brand-bug.svg` when

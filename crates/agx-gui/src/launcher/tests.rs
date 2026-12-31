@@ -95,7 +95,7 @@ fn install_starts_with_featured_apps_and_apps_only_shows_ready_to_open_entries()
     assert_eq!(listed[6].heading, "MORE SOFTWARE");
     assert!(listed.iter().all(|entry| entry.section == INSTALL && entry.status.action == "Install"));
     let apps = results(&desktop, "Super", "", APPS, &available);
-    assert_eq!(apps.iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal"]);
+    assert_eq!(apps.iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal", "Local Chat"]);
 }
 
 #[test]
@@ -215,9 +215,9 @@ fn installed_apps_come_first_under_their_own_heading_and_the_rest_follow() {
     let desktop = desktop();
     let state = with_installed(&["jq", "btop"]);
     let listed = results(&desktop, "Super", "", APPS, &state);
-    assert_eq!(listed.len(), 5, "built-in and installed apps are listed");
-    assert_eq!(listed[..3].iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal"]);
-    let listed = &listed[3..];
+    assert_eq!(listed.len(), 6, "built-in and installed apps are listed");
+    assert_eq!(listed[..4].iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal", "Local Chat"]);
+    let listed = &listed[4..];
     let labels: Vec<_> = listed.iter().map(|entry| entry.label.as_str()).collect();
     assert_eq!(&labels[..2], ["jq", "btop"], "installed first, in catalogue order");
     assert!(listed[..2].iter().all(packages::is_installed));
@@ -230,7 +230,7 @@ fn installed_apps_come_first_under_their_own_heading_and_the_rest_follow() {
 fn with_nothing_installed_there_is_one_heading_and_no_empty_installed_section() {
     let desktop = desktop();
     let listed = results(&desktop, "Super", "", APPS, &available);
-    assert_eq!(listed.len(), 3);
+    assert_eq!(listed.len(), 4);
     assert!(listed.iter().all(|entry| entry.heading.is_empty()));
 }
 

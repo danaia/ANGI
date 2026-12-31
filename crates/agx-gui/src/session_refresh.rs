@@ -67,7 +67,9 @@ fn replace_with(executable: &std::path::Path) -> io::Result<()> {
     if unsafe { libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, 4u32) } < 0 {
         return Err(io::Error::last_os_error());
     }
-    Err(Command::new(executable)
+    let mut command = Command::new(executable);
+    crate::settings::displays::refresh(&mut command);
+    Err(command
         .env_remove("AGX_GUI_VNC_HANDOFF")
         .env_remove("AGX_GUI_VNC_FDS")
         .exec())

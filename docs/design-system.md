@@ -44,6 +44,13 @@ to apply only the named keys. Use `null` to restore a key's default and
 | `memory-badge-padding-left`, `memory-badge-padding-right` | Integers from `0` to `24` logical pixels |
 | `top-bar-opacity` | An integer from `0` to `100` for the translucent state |
 | `top-bar-light-color`, `top-bar-dark-color` | A `#RRGGBB` color for the respective theme |
+| `panel-colors` | An object of `{"light": "#RRGGBB", "dark": "#RRGGBB"}` by place: `overview`, `cpu_and_safety`, `memory_and_storage`, `network`, `hardware`, `services`, `system`, `settings`, `local_chat` or `desktop_background` |
+| `hidden-items` | An object of `true` by item: `angi_logo`, `device_details`, `storage_legend`, `cpu_badge`, `memory_badge`, `address_badge`, `date` or `shortcut_hints` |
+
+Local Chat's Action mode writes the color and hidden item keys from a request such as "make the memory panel blue". It picks
+shades that keep `ink-muted` text at 4.5:1 or better in both themes; do the same when choosing them by hand.
+A panel shows its color through `Theme.panel-surface(kind)`; use that, not `Theme.surface`, for the root
+background of a panel that paints its own.
 
 Write a complete JSON object to a temporary file in the same directory and
 rename it over the original. Preserve any unrelated overrides when making a

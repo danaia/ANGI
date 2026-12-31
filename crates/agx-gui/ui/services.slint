@@ -103,7 +103,7 @@ component SoftwareRow inherits Rectangle {
 export component ServicesPanel inherits Rectangle {
     private property <bool> compact: root.width < 900px;
     private property <length> status-width: root.compact ? 124px : 144px;
-    background: Theme.surface;
+    background: Theme.panel-surface(5);
     VerticalLayout {
         padding: 16px; spacing: 0px;
         Rectangle {
@@ -118,7 +118,7 @@ export component ServicesPanel inherits Rectangle {
             }
         }
         Rectangle {
-            height: 34px; width: list.visible-width; background: Theme.surface;
+            height: 34px; width: list.visible-width; background: Theme.panel-surface(5);
             Text { x: 36px; height: parent.height; text: "SOFTWARE"; color: Theme.ink-muted; font-size: Theme.text-caption; vertical-alignment: center; }
             if !root.compact: Text { x: parent.width - 64px - root.status-width - 384px; height: parent.height; text: "LAST UPDATED"; color: Theme.ink-muted; font-size: Theme.text-caption; vertical-alignment: center; }
             if !root.compact: Text { x: parent.width - 64px - root.status-width - 196px; height: parent.height; text: "LAST CHECKED"; color: Theme.ink-muted; font-size: Theme.text-caption; vertical-alignment: center; }

@@ -135,6 +135,7 @@ impl App {
             && self.desk.focused() != Some(Kind::Settings)
             && self.desk.focused() != Some(Kind::AgentAngi)
             && self.desk.focused() != Some(Kind::Files)
+            && self.desk.focused() != Some(Kind::LocalChat)
             && (self.desk.focused() != Some(Kind::Web) || !browser_visible)
         {
             ui.invoke_focus_desktop();

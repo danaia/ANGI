@@ -132,6 +132,9 @@ pub fn initialize() -> Result<(), Box<dyn std::error::Error>> {
             std::env::set_var("AGX_SOFTWARE_CURSOR", "1");
         }
     }
+    if backend.starts_with("linuxkms-") {
+        crate::settings::displays::initialize();
+    }
     let selector = slint::BackendSelector::new().backend_name(backend.clone());
     #[cfg(feature = "kms")]
     let selector = selector.with_libinput_event_hook(kms_input::filter);

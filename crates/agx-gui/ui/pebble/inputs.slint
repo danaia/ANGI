@@ -5,6 +5,7 @@ import { Theme } from "tokens.slint";
 import { Icons } from "icons.slint";
 import { Icon } from "type.slint";
 import { FocusRing } from "actions.slint";
+import { EditMenuTarget } from "edit-target.slint";
 import { ScrollView } from "std-widgets.slint";
 
 // Single-line text field. Mirrors the parts of std LineEdit the desktop uses.
@@ -42,10 +43,11 @@ export component TextField inherits Rectangle {
     if root.icon.width > 0: Icon {
         source: root.icon; x: Theme.space-4; y: (parent.height - self.height) / 2; width: 16px; height: 16px;
     }
-    touch := TouchArea {
-        mouse-cursor: MouseCursor.text;
-        // pointer-event covers hover motion too; `moved` alone fires only while pressed.
-        pointer-event(e) => { root.pointer-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+    touch := EditMenuTarget {
+        enabled-menu: root.enabled; read-only: root.read-only;
+        secret: root.input-type == InputType.password; has-selection: input.has-selection;
+        hovered(x, y) => { root.pointer-moved(x, y); }
+        act(command) => { input.focus(); if command == "cut" { input.cut(); } else if command == "copy" { input.copy(); } else if command == "paste" { input.paste(); } else { input.select-all(); } }
     }
     if input.text == "": Text {
         x: root.lead; width: parent.width - root.lead - Theme.space-4; height: parent.height;

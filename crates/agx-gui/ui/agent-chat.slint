@@ -1,3 +1,4 @@
+import { SelectableText } from "pebble/pebble.slint";
 import { MarkdownBlock, MarkdownView } from "agent-markdown.slint";
 import { Theme } from "data.slint";
 import { AngiMark } from "agent-controls.slint";
@@ -35,17 +36,7 @@ export global AgentChat {
     callback files-chosen(string);
 }
 
-component MessageText inherits TextInput {
-    single-line: false;
-    read-only: true;
-    wrap: word-wrap;
-    font-family: "Noto Sans";
-    font-size: Theme.text-label;
-    color: Theme.ink;
-    selection-background-color: Theme.selection;
-    selection-foreground-color: Theme.ink;
-    vertical-stretch: 0;
-}
+component MessageText inherits SelectableText { }
 
 component ChatTurn inherits VerticalLayout {
     in property <ChatMessage> message;
@@ -89,7 +80,7 @@ component ChatTurn inherits VerticalLayout {
         }
         if root.message.failed: MessageText {
             text: root.message.text;
-            color: Theme.danger;
+            ink: Theme.danger;
         }
         if !root.message.failed: MarkdownView { blocks: root.message.markdown; }
     }

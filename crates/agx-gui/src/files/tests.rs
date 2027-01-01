@@ -496,3 +496,22 @@ fn a_large_folder_lists_and_sorts_quickly() {
     assert_eq!(model.entry(19_999).unwrap().name, "file19999.dat");
     assert!(start.elapsed() < Duration::from_secs(3), "took {:?}", start.elapsed());
 }
+
+#[test]
+fn opening_a_picture_asks_for_the_image_viewer_and_other_files_explain_themselves() {
+    let tmp = Scratch::new("view");
+    let photo = tmp.file("a photo.PNG", "x");
+    tmp.file("b.avif", "x");
+    tmp.file("c.bin", "x");
+    let mut h = Harness::new();
+    h.cmd(WINDOW, "navigate", tmp.0.to_str().unwrap());
+    assert_eq!(h.hub.activate(WINDOW, 0), Effect::View(photo));
+    for row in [1, 2] {
+        assert_eq!(h.hub.activate(WINDOW, row), Effect::None);
+        assert!(h.hub.panes[WINDOW].status.contains("cannot be opened yet"));
+    }
+    h.hub.select(WINDOW, 0, false, false);
+    assert!(h.hub.state(WINDOW).single_image);
+    h.hub.select(WINDOW, 1, false, false);
+    assert!(!h.hub.state(WINDOW).single_image);
+}

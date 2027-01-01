@@ -65,6 +65,12 @@ impl Entry {
         }
     }
 
+    /// A picture the image viewer can show. AVIF needs a decoder ANGI does not carry.
+    pub fn is_image(&self) -> bool {
+        let extension = self.extension();
+        self.kind == Kind::File && extension != "avif" && category(&extension) == Category::Image
+    }
+
     /// Nerd Font glyph and a colour tone (0 folder, 1 plain, 2 media, 3 code, 4 archive, 5 other).
     pub fn glyph(&self) -> (&'static str, i32) {
         match self.kind {

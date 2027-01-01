@@ -25,6 +25,8 @@ pub enum Effect {
     Terminal(PathBuf),
     PythonServer(PathBuf),
     Choose(PathBuf),
+    /// A picture for the image viewer.
+    View(PathBuf),
     /// Files picked in the picker's attach mode, for the Chat composer.
     Attach(Vec<PathBuf>),
 }
@@ -195,8 +197,11 @@ impl Hub {
         } else if pane == PICKER && self.panes[PICKER].attach {
             // Double-clicking a file in the attach picker chooses it.
             return Effect::Attach(vec![path]);
+        } else if pane == WINDOW && entry.is_image() {
+            self.panes[pane].status.clear();
+            return Effect::View(path);
         } else {
-            self.panes[pane].status = format!("“{}” cannot be opened yet: no viewer is installed.", entry.name);
+            self.panes[pane].status = format!("“{}” cannot be opened yet: ANGI has no app for this type.", entry.name);
         }
         Effect::None
     }

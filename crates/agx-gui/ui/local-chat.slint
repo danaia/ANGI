@@ -1,4 +1,5 @@
 // Local Chat: a conversation with a language model stored on this device. src/local_chat/ runs it.
+import { EditMenuTarget, SelectableText } from "pebble/pebble.slint";
 import { MarkdownBlock, MarkdownView } from "agent-markdown.slint";
 import { HoverDwell, HoverTip } from "hover-tip.slint";
 import { ChatActionSwitch } from "local-chat-mode.slint";
@@ -39,17 +40,7 @@ export global LocalChat {
     callback activate();
 }
 
-component MessageText inherits TextInput {
-    single-line: false;
-    read-only: true;
-    wrap: word-wrap;
-    font-family: "Noto Sans";
-    font-size: Theme.text-label;
-    color: Theme.ink;
-    selection-background-color: Theme.selection;
-    selection-foreground-color: Theme.ink;
-    vertical-stretch: 0;
-}
+component MessageText inherits SelectableText { }
 
 component Turn inherits VerticalLayout {
     in property <LocalMessage> message;
@@ -67,7 +58,7 @@ component Turn inherits VerticalLayout {
             }
         }
     }
-    if root.message.failed: MessageText { text: root.message.text; color: Theme.danger; }
+    if root.message.failed: MessageText { text: root.message.text; ink: Theme.danger; }
     if !root.message.mine && !root.message.failed: VerticalLayout {
         spacing: Theme.space-2;
         MarkdownView { blocks: root.message.markdown; }
@@ -165,6 +156,7 @@ component Composer inherits Rectangle {
                 : "Message " + LocalChat.models[LocalChat.model-index];
             color: Theme.ink-muted; font-size: Theme.text-label; overflow: elide;
         }
+        EditMenuTarget { has-selection: input.has-selection; act(command) => { input.focus(); if command == "cut" { input.cut(); } else if command == "copy" { input.copy(); } else if command == "paste" { input.paste(); } else { input.select-all(); } } }
         input := TextInput {
             y: Theme.space-2; width: parent.width;
             height: max(self.preferred-height, field.height - 2 * Theme.space-2);

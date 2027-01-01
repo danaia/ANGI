@@ -17,10 +17,10 @@ fn desktop() -> Desktop {
 fn apps_include_running_and_closed_tools_and_open_them_from_any_workspace() {
     let mut desktop = desktop();
     desktop.close(Kind::Services);
-    let apps = results(&desktop, "Super", "", SETTINGS, &available);
+    let apps = results(&desktop, "Super", "", SETTINGS, &available, &[]);
     assert_eq!(apps.len(), Kind::ALL.len() + 2);
     assert_eq!(
-        results(&desktop, "Super", "terminal", SETTINGS, &available)[0].command,
+        results(&desktop, "Super", "terminal", SETTINGS, &available, &[])[0].command,
         Cmd::Open(Kind::Terminal)
     );
     assert!(
@@ -29,7 +29,7 @@ fn apps_include_running_and_closed_tools_and_open_them_from_any_workspace() {
     );
     assert!(apps.iter().all(|entry| entry.section == SETTINGS));
     assert_eq!(
-        results(&desktop, "Super", "opencode", SETTINGS, &available)[0].command,
+        results(&desktop, "Super", "opencode", SETTINGS, &available, &[])[0].command,
         Cmd::OpenCode
     );
     assert_eq!(apps[0].command, Cmd::Open(Kind::Overview));
@@ -41,7 +41,7 @@ fn apps_include_running_and_closed_tools_and_open_them_from_any_workspace() {
     assert_eq!(desktop.focused(), None, "Workspace 4 starts empty");
     desktop.goto(0);
     assert_eq!(
-        results(&desktop, "Super", "webkit", SETTINGS, &available)[0].command,
+        results(&desktop, "Super", "webkit", SETTINGS, &available, &[])[0].command,
         Cmd::Open(Kind::Web)
     );
     desktop.open(Kind::Web);
@@ -58,27 +58,27 @@ fn search_finds_app_aliases_and_secondary_commands() {
     let desktop = desktop();
     for query in ["wifi", "  WIFI  ", "remote access"] {
         assert_eq!(
-            results(&desktop, "Super", query, SETTINGS, &available)[0].command,
+            results(&desktop, "Super", query, SETTINGS, &available, &[])[0].command,
             Cmd::Open(Kind::Network)
         );
     }
     assert_eq!(
-        results(&desktop, "Super", "ram", SETTINGS, &available)[0].command,
+        results(&desktop, "Super", "ram", SETTINGS, &available, &[])[0].command,
         Cmd::Open(Kind::Memory)
     );
     assert_eq!(
-        results(&desktop, "Super", "workspace 3", SETTINGS, &available)[0].command,
+        results(&desktop, "Super", "workspace 3", SETTINGS, &available, &[])[0].command,
         Cmd::Workspace(2)
     );
     for query in ["settings", "mouse", "sensitivity", "bluetooth"] {
         assert_eq!(
-            results(&desktop, "Super", query, SETTINGS, &available)[0].command,
+            results(&desktop, "Super", query, SETTINGS, &available, &[])[0].command,
             Cmd::Open(Kind::Settings)
         );
     }
-    assert!(results(&desktop, "Super", "not-an-app", SETTINGS, &available).is_empty());
+    assert!(results(&desktop, "Super", "not-an-app", SETTINGS, &available, &[]).is_empty());
     assert!(
-        results(&desktop, "Super", "", COMMANDS, &available)
+        results(&desktop, "Super", "", COMMANDS, &available, &[])
             .iter()
             .all(|entry| entry.section == COMMANDS)
     );
@@ -87,14 +87,14 @@ fn search_finds_app_aliases_and_secondary_commands() {
 #[test]
 fn install_starts_with_featured_apps_and_apps_only_shows_ready_to_open_entries() {
     let desktop = desktop();
-    let listed = results(&desktop, "Super", "", INSTALL, &available);
+    let listed = results(&desktop, "Super", "", INSTALL, &available, &[]);
     assert_eq!(listed.len() + 1, apps::index().len());
     assert_eq!(listed[..6].iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(),
                ["Blender", "VS Code", "VLC", "GStreamer", "Chromium", "Tailscale"]);
     assert_eq!(listed[0].heading, "FEATURED");
     assert_eq!(listed[6].heading, "MORE SOFTWARE");
     assert!(listed.iter().all(|entry| entry.section == INSTALL && entry.status.action == "Install"));
-    let apps = results(&desktop, "Super", "", APPS, &available);
+    let apps = results(&desktop, "Super", "", APPS, &available, &[]);
     assert_eq!(apps.iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal", "Local Chat"]);
 }
 
@@ -109,12 +109,12 @@ fn typing_finds_tools_by_name_or_the_command_they_replace() {
         ("tmux", "Zellij"),
         ("neofetch", "fastfetch"),
     ] {
-        let first = &results(&desktop, "Super", query, INSTALL, &available)[0];
+        let first = &results(&desktop, "Super", query, INSTALL, &available, &[])[0];
         assert_eq!(first.label, name, "searching {query:?}");
         assert!(matches!(first.command, Cmd::Package(_)), "{name} must install from the launcher");
         assert_eq!(first.status.action, "Install");
     }
-    let editors = results(&desktop, "Super", "editor", INSTALL, &available);
+    let editors = results(&desktop, "Super", "editor", INSTALL, &available, &[]);
     assert!(editors.len() >= 3, "several editors: {}", editors.len());
     assert!(editors.iter().all(|entry| entry.section == INSTALL));
 }
@@ -124,7 +124,7 @@ fn every_install_state_shows_what_is_happening_and_what_enter_does() {
     let desktop = desktop();
     let row = |availability: Availability| {
         let state = availability.clone();
-        let found = results(&desktop, "Super", "ripgrep", APPS, &move |_| state.clone());
+        let found = results(&desktop, "Super", "ripgrep", APPS, &move |_| state.clone(), &[]);
         let entry = found.into_iter().next().unwrap();
         (entry.status, entry.hint, entry.description, entry.running)
     };
@@ -163,20 +163,20 @@ fn unsupported_desktop_entries_have_a_reason_and_incompatible_artifacts_are_filt
             Availability::Available
         }
     };
-    let entries = results(&desktop(), "Super", "", INSTALL, &state);
+    let entries = results(&desktop(), "Super", "", INSTALL, &state, &[]);
     assert_eq!(entries.len(), 6);
     assert_eq!(entries[0].label, "Blender");
     assert_eq!(entries[0].status.state, 7);
     assert!(entries[0].status.action.is_empty());
     assert!(entries[0].description.contains("cannot run"));
-    assert!(results(&desktop(), "Super", "btop", INSTALL, &state).is_empty());
+    assert!(results(&desktop(), "Super", "btop", INSTALL, &state, &[]).is_empty());
 }
 
 #[test]
 fn a_built_in_tool_still_wins_over_an_installable_app_with_the_same_word() {
     let desktop = desktop();
     assert_eq!(
-        results(&desktop, "Super", "terminal", APPS, &available)[0].command,
+        results(&desktop, "Super", "terminal", APPS, &available, &[])[0].command,
         Cmd::Open(Kind::Terminal),
         "an exact built-in name outranks other tabs even when Apps is open"
     );
@@ -201,20 +201,20 @@ fn with_installed(installed: &'static [&'static str]) -> impl Fn(&apps::Package)
 fn steam_appears_under_apps_only_when_ready_to_launch() {
     let desktop = desktop();
     let state = with_installed(&["steam"]);
-    let rows = results(&desktop, "Super", "steam", APPS, &state);
+    let rows = results(&desktop, "Super", "steam", APPS, &state, &[]);
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].label, "Steam");
     assert_eq!(rows[0].status.action, "Open");
     assert!(!rows[0].status.removable);
-    assert!(results(&desktop, "Super", "steam", INSTALL, &state).is_empty());
-    assert!(results(&desktop, "Super", "steam", APPS, &available).is_empty());
+    assert!(results(&desktop, "Super", "steam", INSTALL, &state, &[]).is_empty());
+    assert!(results(&desktop, "Super", "steam", APPS, &available, &[]).is_empty());
 }
 
 #[test]
 fn installed_apps_come_first_under_their_own_heading_and_the_rest_follow() {
     let desktop = desktop();
     let state = with_installed(&["jq", "btop"]);
-    let listed = results(&desktop, "Super", "", APPS, &state);
+    let listed = results(&desktop, "Super", "", APPS, &state, &[]);
     assert_eq!(listed.len(), 6, "built-in and installed apps are listed");
     assert_eq!(listed[..4].iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal", "Local Chat"]);
     let listed = &listed[4..];
@@ -229,7 +229,7 @@ fn installed_apps_come_first_under_their_own_heading_and_the_rest_follow() {
 #[test]
 fn with_nothing_installed_there_is_one_heading_and_no_empty_installed_section() {
     let desktop = desktop();
-    let listed = results(&desktop, "Super", "", APPS, &available);
+    let listed = results(&desktop, "Super", "", APPS, &available, &[]);
     assert_eq!(listed.len(), 4);
     assert!(listed.iter().all(|entry| entry.heading.is_empty()));
 }
@@ -244,11 +244,11 @@ fn installing_apps_stay_put_and_headings_only_appear_without_a_search() {
             Availability::Available
         }
     };
-    let listed = results(&desktop, "Super", "", INSTALL, &state);
-    let idle = results(&desktop, "Super", "", INSTALL, &available);
+    let listed = results(&desktop, "Super", "", INSTALL, &state, &[]);
+    let idle = results(&desktop, "Super", "", INSTALL, &available, &[]);
     assert!(listed.iter().map(|entry| &entry.label).eq(idle.iter().map(|entry| &entry.label)),
             "an app mid-install does not change the catalogue order");
-    let searched = results(&desktop, "Super", "find", APPS, &with_installed(&["fd"]));
+    let searched = results(&desktop, "Super", "find", APPS, &with_installed(&["fd"]), &[]);
     assert!(searched.iter().all(|entry| entry.heading.is_empty()), "search results are one flat list");
     assert_eq!(searched[0].label, "fd", "a match you already have is listed first");
 }
@@ -256,12 +256,39 @@ fn installing_apps_stay_put_and_headings_only_appear_without_a_search() {
 #[test]
 fn only_a_few_apps_and_the_built_in_browser_carry_the_recommended_badge() {
     let desktop = desktop();
-    let listed = results(&desktop, "Super", "", INSTALL, &available);
+    let listed = results(&desktop, "Super", "", INSTALL, &available, &[]);
     let badged: Vec<_> = listed.iter().filter(|entry| !entry.badge.is_empty()).map(|entry| entry.label.as_str()).collect();
     assert!(badged.contains(&"ripgrep") && badged.contains(&"btop"), "{badged:?}");
     assert!(badged.len() < listed.len() / 3, "a badge on everything means nothing");
-    let tools = results(&desktop, "Super", "", SETTINGS, &available);
+    let tools = results(&desktop, "Super", "", SETTINGS, &available, &[]);
     let web = tools.iter().find(|entry| entry.command == Cmd::Open(Kind::Web)).unwrap();
     assert_eq!(web.badge, "Recommended", "ANGI Web is the tuned WebKit browser");
     assert_eq!(tools.iter().filter(|entry| !entry.badge.is_empty()).count(), 1);
+}
+
+#[test]
+fn own_desktop_files_become_apps_that_open_without_a_shell() {
+    let directory = std::env::temp_dir().join(format!("angi-user-apps-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let program = directory.join("my camera");
+    std::fs::write(&program, "").unwrap();
+    let write = |name: &str, body: String| std::fs::write(directory.join(name), body).unwrap();
+    let exec = format!("Exec=\"{}\" --live 100%% %U", program.display());
+    write("camera.desktop", format!("# note\n[Desktop Entry]\nType=Application\nName=Camera Recorder\nComment=Take photos\nIcon=camera-video\nKeywords=webcam;record;\n{exec}\n[Desktop Action x]\nName=Other\n"));
+    write("hidden.desktop", format!("[Desktop Entry]\nType=Application\nName=Hidden\nNoDisplay=true\n{exec}\n"));
+    write("gone.desktop", "[Desktop Entry]\nType=Application\nName=Gone\nExec=/no/such/program\n".into());
+    write("relative.desktop", "[Desktop Entry]\nType=Application\nName=Relative\nExec=sh\n".into());
+    write("broken.desktop", "[Desktop Entry]\nType=Application\nName=Broken\nExec=\"/bin/sh\n".into());
+    write("notes.txt", "[Desktop Entry]\n".into());
+
+    let own = user_apps::scan(&directory);
+    std::fs::remove_dir_all(&directory).unwrap();
+    let desktop = desktop();
+    let apps = results(&desktop, "Super", "", APPS, &available, &own);
+    assert_eq!(apps.iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal", "Local Chat", "Camera Recorder"]);
+    assert_eq!((apps[4].heading.as_str(), apps[4].status.action.as_str(), apps[4].command), ("INSTALLED", "Open", Cmd::UserApp(0)));
+    for query in ["camera", "webcam"] {
+        assert_eq!(results(&desktop, "Super", query, APPS, &available, &own)[0].command, Cmd::UserApp(0));
+    }
+    assert_eq!(user_apps::parse(&format!("[Desktop Entry]\nType=Application\nName=A\n{exec}\n")).unwrap().arguments(), [program.to_str().unwrap(), "--live", "100%"]);
 }

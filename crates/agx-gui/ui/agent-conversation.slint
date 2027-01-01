@@ -1,3 +1,4 @@
+import { EditMenuTarget } from "pebble/pebble.slint";
 import { Theme } from "data.slint";
 import { AgentButton, AgentText } from "agent-controls.slint";
 import { AgentChat, ChatMessages } from "agent-chat.slint";
@@ -165,6 +166,7 @@ component AgentComposer inherits Rectangle {
                 text: root.chatting ? "Message Angi…" : "Describe what you want to build…"; overflow: elide;
                 font-size: Theme.text-label; font-family: "Noto Sans"; color: Theme.ink;
             }
+            EditMenuTarget { has-selection: input.has-selection; act(command) => { input.focus(); if command == "cut" { input.cut(); } else if command == "copy" { input.copy(); } else if command == "paste" { input.paste(); } else { input.select-all(); } } }
             input := TextInput {
                 x: 1px; y: 4px; width: parent.width - 2px; height: max(field.height - 6px, self.preferred-height);
                 text <=> root.draft;

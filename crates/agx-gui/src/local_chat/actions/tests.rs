@@ -108,6 +108,7 @@ fn the_logo_can_be_hidden_and_shown_and_other_requests_are_offered_to_agent_angi
     assert!(plan(&[call("not_possible", json!({"kind": "change"}))], &now()).handoff);
     assert!(!plan(&[call("not_possible", json!({"kind": "question"}))], &now()).handoff);
     assert!(plan(&[call("set_color", json!({"place": "terminal", "color": "blue"}))], &now()).handoff);
+    assert!(plan(&[call("show_or_hide", json!({"item": "network", "visible": false}))], &now()).handoff);
 }
 
 #[test]
@@ -122,6 +123,13 @@ fn guesses_the_request_does_not_support_are_stopped() {
     let mut many = ["set_theme", "set_volume", "set_mouse"].map(|name| call(name, json!({})));
     assert!(check("update the system", &mut many).is_err());
     assert!(check("dark theme, volume 20 and a faster mouse", &mut many).is_ok());
+    let mut date = [call("show_or_hide", json!({"item": "date", "visible": false}))];
+    assert!(check("hello", &mut date).is_err());
+    assert!(check("I don't want to see the date", &mut date).is_ok());
+    assert!(check("show it again", &mut date).is_ok());
+    let mut logo = [call("show_or_hide", json!({"item": "angi_logo", "visible": false}))];
+    assert!(check("remove the Angie logo on the Angie panel", &mut logo).is_ok());
+    assert!(check("remove the search bar in files", &mut logo).unwrap_err().1, "offered to Agent Angi");
     let mut color = [call("set_color", json!({"place": "network", "color": "red"}))];
     assert!(check("make the network text red", &mut color).is_err());
     assert!(check("make the network panel red", &mut color).is_ok());

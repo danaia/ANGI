@@ -205,6 +205,7 @@ impl Pane {
             summary: summary.into(),
             selected: stats.selected as i32,
             single_folder: stats.single.as_ref().is_some_and(|e| e.is_dir()),
+            single_image: !self.picker && stats.single.as_ref().is_some_and(|e| e.is_image()),
             can_paste: can_paste && self.search.is_none(),
             can_undo,
             can_redo,

@@ -1,0 +1,88 @@
+// State of the shared right-click text menu (drawn by ../edit-menu.slint), and the pieces that use it.
+import { Theme } from "tokens.slint";
+
+export global EditMenu {
+    in-out property <bool> open;
+    out property <length> at-x;
+    out property <length> at-y;
+    out property <bool> can-cut;
+    out property <bool> can-copy;
+    out property <bool> can-paste;
+    out property <bool> terminal;
+    // The latest request's ticket, so only the text that was clicked acts on the choice.
+    out property <int> ticket;
+    out property <int> chosen;
+    out property <string> command;
+    callback terminal-command(string);
+
+    public function show(x: length, y: length, cut: bool, copy: bool, paste: bool) -> int {
+        root.terminal = false;
+        root.at-x = x; root.at-y = y;
+        root.can-cut = cut; root.can-copy = copy; root.can-paste = paste;
+        root.ticket += 1;
+        root.open = true;
+        return root.ticket;
+    }
+    public function show-terminal(x: length, y: length, copy: bool) {
+        root.show(x, y, false, copy, true);
+        root.terminal = true;
+    }
+    public function choose(command: string) {
+        root.open = false;
+        if root.terminal { root.terminal-command(command); return; }
+        root.command = command;
+        root.chosen += 1;
+    }
+}
+
+// Place behind a text input, before it in the same parent, covering the same area.
+export component EditMenuTarget inherits TouchArea {
+    in property <bool> enabled-menu: true;
+    in property <bool> read-only;
+    in property <bool> secret;
+    in property <bool> has-selection;
+    callback act(string);
+    callback hovered(length, length);
+    private property <int> mine: -1;
+    private property <int> chosen: EditMenu.chosen;
+    changed chosen => { if root.mine == EditMenu.ticket { root.mine = -1; root.act(EditMenu.command); } }
+    mouse-cursor: MouseCursor.text;
+    pointer-event(e) => {
+        let x = self.absolute-position.x + self.mouse-x;
+        let y = self.absolute-position.y + self.mouse-y;
+        root.hovered(x, y);
+        if root.enabled-menu && e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+            let copyable = root.has-selection && !root.secret;
+            root.mine = EditMenu.show(x, y, copyable && !root.read-only, copyable, !root.read-only);
+        }
+    }
+}
+
+// Read-only text that can be selected with the mouse and copied.
+export component SelectableText inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.ink;
+    in property <length> font-size: Theme.text-label;
+    in property <int> font-weight: 400;
+    vertical-stretch: 0;
+    EditMenuTarget {
+        read-only: true;
+        has-selection: input.has-selection;
+        act(command) => { if command == "copy" { input.copy(); } else { input.focus(); input.select-all(); } }
+    }
+    VerticalLayout {
+        input := TextInput {
+            text: root.text;
+            single-line: false;
+            read-only: true;
+            wrap: word-wrap;
+            font-family: "Noto Sans";
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            color: root.ink;
+            selection-background-color: Theme.selection;
+            selection-foreground-color: Theme.ink;
+            vertical-stretch: 0;
+        }
+    }
+}

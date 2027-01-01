@@ -274,6 +274,12 @@ impl App {
             }
             return true;
         }
+        if kind == 0 && button == 1 {
+            let selected = term.selection_to_string().is_some_and(|text| !text.is_empty());
+            drop(term);
+            ui.global::<crate::EditMenu>().invoke_show_terminal(x, y, selected);
+            return true;
+        }
         if kind == 0 && button != 0 {
             drop(term);
             self.terminal_action(ui, 4, 0);

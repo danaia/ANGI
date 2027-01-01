@@ -13,7 +13,7 @@ use crate::{
     wm::{BORDER, Full, HEADER, Kind, Rect},
 };
 use alacritty_terminal::{
-    grid::Scroll,
+    grid::{Dimensions, Scroll},
     index::{Column, Direction, Line, Point, Side},
     selection::{Selection, SelectionType},
     term::{TermMode, search::RegexSearch},
@@ -440,6 +440,17 @@ impl App {
         self.terminal.dirty();
         self.terminal.tabs(ui);
     }
+    /// Selects the scrollback and the screen.
+    fn terminal_select_all(&mut self) {
+        if let Some(s) = self.terminal.sessions.get(self.terminal.active) {
+            let mut term = s.term.lock();
+            let mut selection = Selection::new(SelectionType::Simple, Point::new(term.topmost_line(), Column(0)), Side::Left);
+            selection.update(Point::new(term.bottommost_line(), term.last_column()), Side::Right);
+            term.selection = Some(selection);
+            drop(term);
+            self.terminal.dirty();
+        }
+    }
     fn terminal_paste(&mut self, text: &str) {
         let text = if text.is_empty() {
             &self.terminal.clipboard
@@ -499,6 +510,16 @@ pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> Timer {
     ui.global::<Terminal>().on_action(move |action, index| {
         if let (Some(ui), Ok(mut app)) = (weak.upgrade(), state.try_borrow_mut()) {
             app.terminal_action(&ui, action, index);
+        }
+    });
+    let (weak, state) = (ui.as_weak(), app.clone());
+    ui.global::<crate::EditMenu>().on_terminal_command(move |command| {
+        if let (Some(ui), Ok(mut app)) = (weak.upgrade(), state.try_borrow_mut()) {
+            match command.as_str() {
+                "copy" => app.terminal_action(&ui, 3, 0),
+                "paste" => app.terminal_action(&ui, 4, 0),
+                _ => app.terminal_select_all(),
+            }
         }
     });
     let state = app.clone();

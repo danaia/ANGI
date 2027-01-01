@@ -131,6 +131,13 @@ again after a workspace switch or an overlay hides them. Both problems affected
 only VNC; the HDMI backend handles modifiers through libinput and assigns
 every window a plane on each frame.
 
+**Displays.** Settings > Displays offers the resolutions and refresh rates the connected monitor and
+the device both support, one monitor at a time, on NVIDIA devices. In Full Desktop the change is
+immediate and apps stay open. In Native it restarts the desktop. Either way the previous setting
+returns after 20 seconds unless it is kept. Choices are saved per monitor in
+`~/.config/agx/display-<id>.conf`. With nothing saved, the monitor's own resolution is used at its
+fastest available rate. A `~/.config/agx/weston.ini` of your own takes precedence at sign-in.
+
 For frame pacing measurements, start a test session on an available VT with
 `AGX_WAYLAND_DEBUG=1 angi-wayland`. In its Terminal, run
 `weston-debug timeline > timeline.jsonl` while reproducing the workload.

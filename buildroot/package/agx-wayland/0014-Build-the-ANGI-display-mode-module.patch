@@ -1,0 +1,22 @@
+Build the module that lets ANGI Settings change the display mode live.
+
+It is a separate plugin, loaded only for the local desktop session.
+
+--- a/desktop-shell/meson.build
++++ b/desktop-shell/meson.build
+@@ -32,4 +32,15 @@
+ 		install_rpath: '$ORIGIN'
+ 	)
+ 	env_modmap += 'desktop-shell.so=@0@;'.format(plugin_shell_desktop.full_path())
++
++	plugin_angi_display = shared_library(
++		'angi-display',
++		'angi-display.c',
++		include_directories: common_inc,
++		dependencies: dep_libweston_public,
++		name_prefix: '',
++		install: true,
++		install_dir: dir_module_weston
++	)
++	env_modmap += 'angi-display.so=@0@;'.format(plugin_angi_display.full_path())
+ endif

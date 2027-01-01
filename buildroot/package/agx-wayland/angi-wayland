@@ -9,9 +9,10 @@ fi
 
 umask 077
 remote=false
+local_display=false
 case "${1:-}" in
-	"") set -- --backend=drm --renderer=gl ;;
-	--login) set -- --backend=drm --renderer=gl ;;
+	"") local_display=true; set -- --backend=drm --renderer=gl ;;
+	--login) local_display=true; set -- --backend=drm --renderer=gl ;;
 	--vnc)
 		remote=true
 		# Give single-instance apps a profile scoped to the remote session.
@@ -69,6 +70,12 @@ if [ "$remote" = false ] && [ "$config" = /usr/share/agx/wayland/weston.ini ]; t
         { cat "$config"; printf '\n%s\n' "$output"; } > "$XDG_RUNTIME_DIR/weston.ini"
         config="$XDG_RUNTIME_DIR/weston.ini"
     fi
+fi
+# Lets Settings > Displays change the mode while apps stay open.
+unset AGX_WAYLAND_DISPLAY_REQUEST
+if [ "$local_display" = true ] && [ -r /usr/lib/weston/angi-display.so ]; then
+	export AGX_WAYLAND_DISPLAY_REQUEST="$XDG_RUNTIME_DIR/display-request"
+	set -- "$@" --modules=angi-display.so
 fi
 if [ "${AGX_WAYLAND_DEBUG:-0}" = 1 ]; then
 	set -- "$@" --debug

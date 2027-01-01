@@ -2,7 +2,7 @@
 // numbered "pane" whose state Rust owns (src/files). Rows are virtualized by ListView.
 import { Theme } from "data.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
-import { Button, ButtonVariant, Icons, Icon } from "pebble/pebble.slint";
+import { EditMenuTarget, Button, ButtonVariant, Icons, Icon } from "pebble/pebble.slint";
 
 export struct FileRow { name: string, glyph: string, tone: int, size: string, modified: string, kind: string, selected: bool, cursor: bool, dir: bool, dim: bool }
 export struct Crumb { label: string, path: string }
@@ -13,7 +13,7 @@ export struct PaneState {
     sort-key: int, sort-ascending: bool, show-hidden: bool, searching: string,
     loading: bool, error: string, status: string, busy: string,
     prompt-kind: int, prompt-title: string, prompt-text: string, prompt-serial: int,
-    summary: string, selected: int, single-folder: bool,
+    summary: string, selected: int, single-folder: bool, single-image: bool,
     can-paste: bool, can-undo: bool, can-redo: bool,
     cursor: int, cursor-serial: int, empty-text: string,
 }
@@ -67,6 +67,7 @@ component Field inherits Rectangle {
     border-width: root.framed ? (input.has-focus ? Theme.stroke-rule : Theme.stroke-hair) : 0px;
     border-color: input.has-focus ? Theme.ink : Theme.line;
     clip: true;
+    EditMenuTarget { has-selection: input.has-selection; act(command) => { input.focus(); if command == "cut" { input.cut(); } else if command == "copy" { input.copy(); } else if command == "paste" { input.paste(); } else { input.select-all(); } } }
     if input.text == "": Text {
         x: root.framed ? 14px : 8px; width: parent.width - 2 * self.x; height: parent.height; vertical-alignment: center; overflow: elide;
         text: root.placeholder; font-size: root.font-size; color: Theme.ink-muted;
@@ -416,7 +417,7 @@ export component FileBrowser inherits Rectangle {
     // Context menu, drawn inside the pane so it clips and stacks with its window.
     if root.menu-open: Rectangle {
         property <[{label: string, command: string, enabled: bool, rule: bool}]> items: root.menu-row ? [
-            { label: root.s.single-folder ? "Open" : "", command: root.s.single-folder ? "open" : "", enabled: root.s.single-folder, rule: false },
+            { label: root.s.single-folder || root.s.single-image ? "Open" : "", command: "open", enabled: root.s.single-folder || root.s.single-image, rule: false },
             { label: "Open a terminal here", command: "terminal", enabled: true, rule: false },
             { label: !root.picker && root.s.single-folder ? "Start Python server" : "", command: "python-server", enabled: root.s.single-folder, rule: false },
             { label: "Cut", command: "cut", enabled: !root.picker, rule: true },

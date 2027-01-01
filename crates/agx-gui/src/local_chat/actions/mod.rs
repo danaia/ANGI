@@ -38,18 +38,29 @@ const ALL_PANELS: &str = "all_panels";
 const FIXED: [(&str, &str); 4] =
     [("files", "Files"), ("terminal", "Terminal"), ("web_browser", "the browser"), ("agent_angi", "Agent Angi")];
 
-/// Parts of the desktop that can be hidden: the model's name, what people see, and what tells it apart. The
+/// Parts of the desktop that can be hidden: the model's name, what people see, what tells it apart, and the
+/// words of which a request must use one. The
 /// names are those of the `hidden-items` style override. Only things that are not needed to work the desktop.
-const ITEMS: [(&str, &str, &str); 8] = [
-    ("angi_logo", "the ANGI logo on the ANGI panel", "the logo picture"),
-    ("device_details", "the device details on the ANGI panel", "host, board, kernel, uptime and address rows"),
-    ("storage_legend", "the file size legend on the ANGI panel", "the file size key under the storage map"),
-    ("cpu_badge", "the CPU badge in the top bar", "CPU percent in the top bar"),
-    ("memory_badge", "the memory badge in the top bar", "memory percent in the top bar"),
-    ("address_badge", "the network address in the top bar", "IP address in the top bar"),
-    ("date", "the date in the top bar", "the date beside the clock"),
-    ("shortcut_hints", "the shortcut hints at the bottom", "the line of keyboard shortcuts"),
+const ITEMS: [(&str, &str, &str, &[&str]); 8] = [
+    ("angi_logo", "the ANGI logo on the ANGI panel", "the logo picture",
+        &["logo", "logos", "picture", "image", "mark", "brand"]),
+    ("device_details", "the device details on the ANGI panel", "host, board, kernel, uptime and address rows",
+        &["host", "hostname", "board", "kernel", "uptime", "details", "info", "information", "device", "address"]),
+    ("storage_legend", "the file size legend on the ANGI panel", "the file size key under the storage map",
+        &["legend", "size", "sizes", "key"]),
+    ("cpu_badge", "the CPU badge in the top bar", "CPU percent in the top bar",
+        &["cpu", "processor"]),
+    ("memory_badge", "the memory badge in the top bar", "memory percent in the top bar",
+        &["memory", "ram"]),
+    ("address_badge", "the network address in the top bar", "IP address in the top bar",
+        &["ip", "address", "network"]),
+    ("date", "the date in the top bar", "the date beside the clock",
+        &["date", "day"]),
+    ("shortcut_hints", "the shortcut hints at the bottom", "the line of keyboard shortcuts",
+        &["shortcut", "shortcuts", "hint", "hints", "keyboard", "keys", "help"]),
 ];
+
+const CANNOT_HIDE: &str = "I can't hide or show that one, so nothing was changed. Agent Angi may be able to.";
 
 const ABOUT: &str = "You control the desktop settings of ANGI, an operating system. Turn the person's request into tool \
 calls; you never answer in words.
@@ -165,6 +176,23 @@ pub(super) fn check(request: &str, calls: &mut [Call]) -> Result<(), (String, bo
     if calls.iter().any(|call| call.name == "set_color") && says(&["text", "font", "fonts", "letters", "icon", "icons"]) {
         return Err(("I can only change background colors, not text or icons, so I changed nothing.".into(), true));
     }
+    // Models like to repeat their last answer or hide something at random, so the request has to refer to the item.
+    let refers = |item: &str| {
+        let named = ITEMS.iter().find(|known| known.0 == item).is_some_and(|known| says(known.3));
+        named || says(&["it", "that", "this", "them", "again", "back", "both"])
+    };
+    let unrelated = |call: &Call| {
+        call.name == "show_or_hide"
+            && serde_json::from_str::<Settings>(&call.arguments)
+                .is_ok_and(|values| !values.get("item").and_then(Value::as_str).is_some_and(refers))
+    };
+    if calls.iter().any(unrelated) {
+        return Err(if says(&["hide", "remove", "rid", "show", "take", "delete", "lose", "without", "off", "away"]) {
+            (CANNOT_HIDE.into(), true)
+        } else {
+            (format!("I wasn't sure what you meant, so I changed nothing. {HELP}"), false)
+        });
+    }
     // A request nothing fits can come back as one of everything.
     let mut kinds: Vec<&str> = calls.iter().map(|call| call.name.as_str()).collect();
     kinds.sort_unstable();
@@ -207,6 +235,7 @@ pub(super) fn plan(calls: &[Call], now: &Settings) -> Plan {
                 plan.handoff |= match call.name.as_str() {
                     "not_possible" => values.get("kind").and_then(Value::as_str) != Some("question"),
                     "set_color" => values.get("place").is_some_and(|place| FIXED.iter().any(|fixed| place == fixed.0)),
+                    "show_or_hide" => !values.get("item").is_some_and(|item| ITEMS.iter().any(|known| item == known.0)),
                     _ => false,
                 };
                 if !plan.refused.contains(&reason) {
@@ -262,7 +291,10 @@ fn one(name: &str, values: &Settings, now: &Settings) -> Result<Step, String> {
         }
         "show_or_hide" => {
             let item = text("item")?;
-            let item = ITEMS.iter().find(|known| known.0 == item).ok_or_else(unclear)?;
+            let item = ITEMS
+                .iter()
+                .find(|known| known.0 == item)
+                .ok_or(CANNOT_HIDE)?;
             let visible = switch("visible").ok_or_else(unclear)?;
             changes.insert(format!("hidden/{}", item.0), if visible { Value::Null } else { true.into() });
             if visible { format!("Showing {} again.", item.1) } else { format!("Hid {}.", item.1) }

@@ -161,6 +161,7 @@ Import from `pebble/pebble.slint`. Do not use `std-widgets` `Button`, `LineEdit`
 | Number in a range | `Slider` |
 | On/off with immediate effect | `Switch` |
 | Opt-in in a form | `Checkbox` |
+| Right-click on text | `TextField` has it built in. Put an `EditMenuTarget` behind any other `TextInput`, and use `SelectableText` for text people may want to copy |
 | Status word | `Badge` (`tone`, `dot`) |
 | Amount | `Progress` (accent bar; a status `tone` only when the value is itself a warning) |
 | Container | `Card` (`outline`, `muted`, `accent`), `Well`, `Divider`, `VDivider` |

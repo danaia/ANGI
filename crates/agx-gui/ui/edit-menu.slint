@@ -1,0 +1,37 @@
+// The right-click menu for text: one floating menu, shared by every text field, selectable message
+// and terminal. An `EditMenuTarget` sits behind a text input, which ignores right-clicks, so they
+// reach it; the app window draws `EditMenuOverlay` above everything else.
+import { Theme, Icons, Divider, Floating, MenuItem } from "pebble/pebble.slint";
+import { EditMenu } from "pebble/edit-target.slint";
+export { EditMenu }
+
+component Item inherits MenuItem {
+    in property <string> command;
+    height: Theme.space-10;
+    clicked => { EditMenu.choose(root.command); }
+}
+
+export component EditMenuOverlay inherits Rectangle {
+    callback pointer-moved(length, length);
+    TouchArea {
+        pointer-event(e) => {
+            root.pointer-moved(self.mouse-x, self.mouse-y);
+            if e.kind == PointerEventKind.down { EditMenu.open = false; }
+        }
+        scroll-event(e) => { EditMenu.open = false; accept }
+    }
+    Floating {
+        x: clamp(EditMenu.at-x, Theme.space-2, max(Theme.space-2, root.width - self.width - Theme.space-2));
+        y: clamp(EditMenu.at-y, Theme.space-2, max(Theme.space-2, root.height - self.height - Theme.space-2));
+        width: 212px;
+        height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-2;
+            if EditMenu.can-cut: Item { text: "Cut"; shortcut: "Ctrl+X"; icon: Icons.cut; command: "cut"; pointer-moved(x, y) => { root.pointer-moved(x, y); } }
+            if EditMenu.can-copy: Item { text: "Copy"; shortcut: EditMenu.terminal ? "Ctrl+Shift+C" : "Ctrl+C"; icon: Icons.copy; command: "copy"; pointer-moved(x, y) => { root.pointer-moved(x, y); } }
+            if EditMenu.can-paste: Item { text: "Paste"; shortcut: EditMenu.terminal ? "Ctrl+Shift+V" : "Ctrl+V"; icon: Icons.paste; command: "paste"; pointer-moved(x, y) => { root.pointer-moved(x, y); } }
+            if EditMenu.can-cut || EditMenu.can-copy || EditMenu.can-paste: VerticalLayout { padding: Theme.space-2; Divider { } }
+            Item { text: "Select all"; shortcut: EditMenu.terminal ? "" : "Ctrl+A"; icon: Icons.check; command: "select-all"; pointer-moved(x, y) => { root.pointer-moved(x, y); } }
+        }
+    }
+}

@@ -17,6 +17,7 @@ pub(crate) mod server;
 #[cfg(test)]
 mod tests;
 pub(super) mod trash;
+mod viewer;
 mod worker;
 
 use crate::{App, AppWindow, Files, wm::Kind};
@@ -82,6 +83,11 @@ pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> Rc<Timer> {
                 Effect::Terminal(dir) => {
                     if let Ok(mut app) = app.try_borrow_mut() {
                         app.terminal_open_in(&ui, dir);
+                    }
+                }
+                Effect::View(path) => {
+                    if let (Err(message), Ok(app)) = (viewer::open(&path), app.try_borrow()) {
+                        app.toast(&ui, &message);
                     }
                 }
                 Effect::PythonServer(dir) => servers.start(dir),

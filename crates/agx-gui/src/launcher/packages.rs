@@ -12,7 +12,7 @@ use std::process::{Command, Stdio};
 const AVAILABLE: i32 = 1;
 const QUEUED: i32 = 2;
 const WORKING: i32 = 3;
-const INSTALLED: i32 = 4;
+pub(super) const INSTALLED: i32 = 4;
 const UPDATE: i32 = 5;
 const FAILED: i32 = 6;
 const UNAVAILABLE: i32 = 7;
@@ -65,7 +65,7 @@ pub(super) fn entry(index: usize, package: &'static Package, availability: Avail
         label: package.name.clone(),
         description,
         hint,
-        aliases: &package.aliases,
+        aliases: package.aliases.as_str().into(),
         icon: APP_ICON,
         section: if running { APPS } else { INSTALL },
         running,
@@ -136,23 +136,12 @@ impl App {
             return;
         }
         if package.kind == "Desktop" {
-            if !std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()) {
-                self.toast(ui, &format!("Open {} from an ANGI Wayland session.", package.name));
-                return;
-            }
             let program = match package.id.as_str() {
                 "steam" => std::path::PathBuf::from("/usr/bin/steam"),
                 "google-chrome" => std::path::PathBuf::from("/usr/bin/google-chrome"),
                 _ => crate::library::bin_directory().join(&package.launch),
             };
-            match Command::new(program).stdin(Stdio::null()).spawn() {
-                Ok(mut child) => {
-                    std::thread::spawn(move || {
-                        let _ = child.wait();
-                    });
-                }
-                Err(error) => self.toast(ui, &format!("Could not open {}. {error}", package.name)),
-            }
+            self.open_window(ui, &package.name, Command::new(program));
             return;
         }
         if package.launch.is_empty() {
@@ -164,6 +153,22 @@ impl App {
         let path = crate::library::bin_directory().join(&package.launch);
         let path = path.to_string_lossy().into_owned();
         self.terminal_open_program(ui, path, package.launch.clone());
+    }
+
+    /// Starts a separate program that shows its own Wayland window.
+    pub(super) fn open_window(&mut self, ui: &AppWindow, name: &str, mut command: Command) {
+        if !std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()) {
+            self.toast(ui, &format!("Open {name} from an ANGI Wayland session."));
+            return;
+        }
+        match command.stdin(Stdio::null()).spawn() {
+            Ok(mut child) => {
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+            }
+            Err(error) => self.toast(ui, &format!("Could not open {name}. {error}")),
+        }
     }
 
     /// Removes the installed app on launcher row `row`. Its settings and data are left alone.

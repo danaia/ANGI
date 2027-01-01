@@ -1,7 +1,11 @@
 //! Launcher tabs, built-in tools, searchable desktop commands and model updates. `apps.rs` owns the
-//! index of command-line tools and servers that run on ANGI; `packages.rs` their install state and actions.
+//! index of command-line tools and servers that run on ANGI; `packages.rs` their install state and actions;
+//! `user_apps.rs` lists the person's own `.desktop` apps.
 mod apps;
 mod packages;
+mod user_apps;
+
+pub(crate) use user_apps::UserApp;
 
 use crate::{
     App, AppWindow, MenuRow,
@@ -10,6 +14,7 @@ use crate::{
     wm::{Desktop, Kind, Mode},
 };
 use slint::{ModelRc, VecModel};
+use std::borrow::Cow;
 
 /// Launcher tabs, in the order the tab strip shows them. The numbers are `AppLauncher.section`.
 /// Apps is the landing tab. Install lists software compatible with the device.
@@ -39,7 +44,7 @@ struct Entry {
     label: String,
     description: String,
     hint: String,
-    aliases: &'static str,
+    aliases: Cow<'static, str>,
     icon: i32,
     section: i32,
     running: bool,
@@ -55,6 +60,7 @@ fn catalogue(
     desktop: &Desktop,
     modifier: &str,
     availability: &dyn Fn(&apps::Package) -> Availability,
+    user_apps: &[UserApp],
 ) -> Vec<Entry> {
     let mut entries = Vec::new();
     for (kind, (label, description, aliases)) in Kind::ALL.into_iter().zip([
@@ -128,7 +134,7 @@ fn catalogue(
             label: label.into(),
             description: description.into(),
             hint: if desktop.is_open(kind) { "Running" } else { "" }.into(),
-            aliases,
+            aliases: aliases.into(),
             icon: if kind == Kind::Web {
                 12
             } else if kind == Kind::Settings {
@@ -155,7 +161,7 @@ fn catalogue(
         label: "OpenCode".into(),
         description: "AI coding agent in a native terminal tab".into(),
         hint: "Terminal".into(),
-        aliases: "opencode ai coding agent assistant",
+        aliases: "opencode ai coding agent assistant".into(),
         icon: 13,
         section: SETTINGS,
         running: false,
@@ -168,7 +174,7 @@ fn catalogue(
         label: "System Console".into(),
         description: "Switch to ANGI’s text-based tools".into(),
         hint: "TUI".into(),
-        aliases: "console tui recovery",
+        aliases: "console tui recovery".into(),
         icon: 7,
         section: SETTINGS,
         running: false,
@@ -184,7 +190,7 @@ fn catalogue(
             hint,
             icon,
             command: cmd,
-            aliases: "",
+            aliases: "".into(),
             section: COMMANDS,
             running: false,
             status: Status::default(),
@@ -281,6 +287,7 @@ fn catalogue(
         10,
         Cmd::Shutdown,
     );
+    entries.extend(user_apps.iter().enumerate().map(|(index, app)| user_apps::entry(index, app)));
     entries.extend(
         apps::index()
             .iter()
@@ -307,9 +314,10 @@ fn results(
     query: &str,
     section: i32,
     availability: &dyn Fn(&apps::Package) -> Availability,
+    user_apps: &[UserApp],
 ) -> Vec<Entry> {
     let query = query.trim().to_lowercase();
-    let mut catalogue = catalogue(desktop, modifier, availability);
+    let mut catalogue = catalogue(desktop, modifier, availability, user_apps);
     let mut featured = Vec::new();
     if query.is_empty() && section == APPS {
         for kind in [Kind::Web, Kind::Files, Kind::Terminal, Kind::LocalChat] {
@@ -370,6 +378,7 @@ impl App {
             query,
             ui.get_menu_section(),
             &|package| library.catalogue_availability(&package.id, package.native),
+            &self.user_apps,
         );
         let mut top = 0.0;
         let rows: Vec<_> = entries
@@ -413,6 +422,7 @@ impl App {
         self.menu_workspace = self.desk.current();
         ui.set_session_open(false);
         ui.set_menu_section(APPS);
+        self.user_apps = user_apps::installed();
         self.set_menu_rows(ui, "");
         ui.set_menu_index(0);
         ui.set_menu_open(true);

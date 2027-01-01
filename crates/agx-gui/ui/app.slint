@@ -15,6 +15,8 @@ import { Terminal, TerminalRow, TerminalRun, TerminalPanel, TerminalView } from 
 export { Terminal, TerminalRow, TerminalRun, TerminalView }
 import { BrowserPopup } from "browser-popup.slint";
 import { HeaderMenu, HeaderMenuRow } from "header-menu.slint";
+import { EditMenuOverlay, EditMenu } from "edit-menu.slint";
+export { EditMenu }
 import { BarButton, HeaderClock, HeaderInput, StatusBadge, WorkspaceButton } from "header-controls.slint";
 export { HeaderMenuRow }
 import { DesktopInput } from "desktop-input.slint";
@@ -366,6 +368,7 @@ export component AppWindow inherits Window {
 
     root-keys := FocusScope {
         capture-key-pressed(e) => {
+            if EditMenu.open { EditMenu.open = false; if e.text == Key.Escape { return accept; } }
             if DisplaySettings.seconds > 0 {
                 if e.text == Key.Escape { DisplaySettings.confirm(false); }
                 if e.text == Key.Return { DisplaySettings.confirm(true); }
@@ -768,6 +771,8 @@ export component AppWindow inherits Window {
             width: root.width; height: root.height;
             pointer-moved(x, y) => { root.track-cursor(x, y); }
         }
+
+        if EditMenu.open: EditMenuOverlay { pointer-moved(x, y) => { root.track-cursor(x, y); } }
 
         VolumeHudOverlay { x: 0; y: 0; width: root.width; height: root.height; }
 

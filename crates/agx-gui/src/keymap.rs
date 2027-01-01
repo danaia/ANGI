@@ -96,6 +96,8 @@ pub enum Cmd {
     OpenCode,
     /// Choose one entry of the ANGI software index: install it, update it, or open it once installed.
     Package(usize),
+    /// One of the person's own `.desktop` apps, by its place in the open launcher's list.
+    UserApp(usize),
     Tui,
     Logout,
     RefreshDesktop,

@@ -1,5 +1,6 @@
 // Security: this computer's public key, who may reach it over Ethernet or a USB cable, and
 // the computer at the other end of the cable. Shared by Settings and first-boot setup.
+import { EditMenuTarget } from "pebble/pebble.slint";
 import { Theme, Heading2, Hint, Label, Mono, Button, ButtonVariant, Divider, Badge, Tone, Well, TextField, Alert, Icons } from "pebble/pebble.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -190,6 +191,7 @@ export component SecurityBody inherits VerticalLayout {
     Hint { text: "Add this public key to the other computer's authorized keys to let this one sign in there. It is safe to share."; wrap: word-wrap; }
     Well {
         preferred-height: keytext.preferred-height + 2 * Theme.space-4;
+        EditMenuTarget { read-only: true; has-selection: keytext.has-selection; act(command) => { if command == "copy" { keytext.copy(); } else { keytext.focus(); keytext.select-all(); } } }
         keytext := TextInput {
             x: Theme.space-4; y: Theme.space-4;
             width: parent.width - 2 * Theme.space-4;

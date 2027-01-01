@@ -1,4 +1,5 @@
 // Searchable launcher with Apps, Commands, Settings and Install tabs.
+import { EditMenuTarget } from "pebble/pebble.slint";
 import { MenuRow } from "data.slint";
 import { Theme, Icons, Icon, Badge, Kbd, SegmentedControl, Heading2, Hint, Caption } from "pebble/pebble.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -31,6 +32,7 @@ component AppIcon inherits Rectangle {
             : root.kind == 15 ? @image-url("icons/apps/files.svg")
             : root.kind == 16 ? @image-url("icons/apps/applications.svg")
             : root.kind == 17 ? @image-url("icons/apps/chat.svg")
+            : root.kind == 18 ? @image-url("icons/apps/camera.svg")
             : @image-url("icons/apps/logout.svg");
     }
 }
@@ -153,6 +155,7 @@ export component AppLauncher inherits Rectangle {
                     Rectangle {
                         horizontal-stretch: 1;
                         Text { x: 0px; y: 0px; width: parent.width; height: parent.height; text: "Search settings, apps or commands…"; visible: search.text == ""; color: Theme.ink-muted; font-size: Theme.text-body; horizontal-alignment: left; vertical-alignment: center; }
+                        EditMenuTarget { has-selection: search.has-selection; act(command) => { search.focus(); if command == "cut" { search.cut(); } else if command == "copy" { search.copy(); } else if command == "paste" { search.paste(); } else { search.select-all(); } } }
                         search := TextInput {
                             color: Theme.ink;
                             font-size: Theme.text-body;

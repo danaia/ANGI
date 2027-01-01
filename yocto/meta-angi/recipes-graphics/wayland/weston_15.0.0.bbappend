@@ -24,8 +24,9 @@ SRC_URI:append = " \
     file://0011-Treat-Super-as-a-modifier-in-the-VNC-backend.patch \
     file://0012-Route-ANGI-volume-keys-and-layer-the-overlay.patch \
     file://0013-Keep-VNC-paint-nodes-on-the-primary-plane.patch \
+    file://0014-Build-the-ANGI-display-mode-module.patch \
     file://angi-workspaces.c file://angi-fullscreen.c file://angi-panels.c \
-    file://angi-tiles.c file://angi-tile-geometry.c file://angi-volume.c \
+    file://angi-tiles.c file://angi-tile-geometry.c file://angi-volume.c file://angi-display.c \
     file://angi-tiles.h file://angi-mouse.c file://angi-wayland \
     file://agx-wayland-shell file://weston.ini file://agx-seat.conf \
     file://install-cursors.sh file://psplash-angi.png \
@@ -49,6 +50,7 @@ python do_patch:append() {
     for name in (
         "angi-workspaces.c", "angi-fullscreen.c", "angi-panels.c",
         "angi-tiles.c", "angi-tile-geometry.c", "angi-volume.c", "angi-tiles.h",
+        "angi-display.c",
     ):
         shutil.copyfile(src / name, dest / "desktop-shell" / name)
     shutil.copyfile(src / "angi-mouse.c", dest / "libweston" / "angi-mouse.c")

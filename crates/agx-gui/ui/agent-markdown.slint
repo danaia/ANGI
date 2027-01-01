@@ -1,3 +1,4 @@
+import { EditMenuTarget, SelectableText } from "pebble/pebble.slint";
 import { Theme } from "data.slint";
 import { IconButton, Icons } from "pebble/pebble.slint";
 import { HoverDwell, HoverTip } from "hover-tip.slint";
@@ -86,28 +87,25 @@ export component MarkdownView inherits VerticalLayout {
     alignment: start;
     for block in root.blocks: VerticalLayout {
         if block.kind == "code": MarkdownCode { block: block; }
-        if block.kind == "paragraph": StyledText {
-            text: block.styled;
-            default-font-family: "Noto Sans";
-            default-font-size: Theme.text-label;
-            default-color: Theme.ink;
-            selectable: true;
-            selection-background-color: Theme.selection;
-            selection-foreground-color: Theme.ink;
+        if block.kind == "paragraph": Rectangle {
             vertical-stretch: 0;
+            EditMenuTarget {
+                read-only: true; has-selection: paragraph.has-selection;
+                act(command) => { if command == "copy" { paragraph.copy(); } else { paragraph.select-all(); } }
+            }
+            VerticalLayout {
+                paragraph := StyledText {
+                    text: block.styled;
+                    default-font-family: "Noto Sans";
+                    default-font-size: Theme.text-label;
+                    default-color: Theme.ink;
+                    selectable: true;
+                    selection-background-color: Theme.selection;
+                    selection-foreground-color: Theme.ink;
+                    vertical-stretch: 0;
+                }
+            }
         }
-        if block.kind == "heading": TextInput {
-            single-line: false;
-            read-only: true;
-            wrap: word-wrap;
-            text: block.text;
-            font-family: "Noto Sans";
-            font-size: Theme.text-heading-2;
-            font-weight: 600;
-            color: Theme.ink;
-            selection-background-color: Theme.selection;
-            selection-foreground-color: Theme.ink;
-            vertical-stretch: 0;
-        }
+        if block.kind == "heading": SelectableText { text: block.text; font-size: Theme.text-heading-2; font-weight: 600; }
     }
 }

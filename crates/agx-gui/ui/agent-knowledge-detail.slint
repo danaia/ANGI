@@ -1,3 +1,4 @@
+import { EditMenuTarget } from "pebble/pebble.slint";
 import { Theme } from "data.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Icons, Icon } from "pebble/pebble.slint";
@@ -12,6 +13,7 @@ component TextArea inherits Rectangle {
     border-radius: Theme.radius-md; border-width: Theme.stroke-hair;
     border-color: input.has-focus ? Theme.ink : Theme.line-strong; background: Theme.surface;
     accessible-role: text-input; accessible-label: root.label;
+    EditMenuTarget { has-selection: input.has-selection; act(command) => { input.focus(); if command == "cut" { input.cut(); } else if command == "copy" { input.copy(); } else if command == "paste" { input.paste(); } else { input.select-all(); } } }
     input := TextInput {
         x: 12px; y: 10px; width: parent.width - 24px; height: parent.height - 20px;
         wrap: word-wrap; single-line: false; accessible-role: none;

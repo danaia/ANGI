@@ -40,6 +40,8 @@ pub(super) struct App {
     /// What the launcher's search box holds, so state changes can re-render the same results.
     pub(super) menu_query: String,
     pub(super) library: crate::library::Library,
+    /// The person's own `.desktop` apps, re-read each time the launcher opens.
+    pub(super) user_apps: Vec<crate::launcher::UserApp>,
     pub(super) pending: Option<Cmd>,
     /// Logical size of the window as last laid out.
     pub(super) size: (f32, f32),
@@ -86,6 +88,7 @@ impl App {
             menu_workspace: 0,
             menu_query: String::new(),
             library: crate::library::Library::start(),
+            user_apps: vec![],
             pending: None,
             size: (1280.0, 720.0),
             header_clicks: input::HeaderClicks::default(),
@@ -294,6 +297,7 @@ impl App {
                 // launcher open so more apps can be chosen. Opening an app refreshes through the terminal.
                 return;
             }
+            Cmd::UserApp(index) => self.user_app_open(ui, index),
             Cmd::Tui => self.terminal_open_tui(ui),
             Cmd::Logout => quit(0),
             Cmd::Reboot | Cmd::Shutdown | Cmd::RefreshDesktop => {

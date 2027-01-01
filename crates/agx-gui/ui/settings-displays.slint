@@ -6,10 +6,15 @@ export global DisplaySettings {
     in-out property <string> current;
     in-out property <[string]> modes;
     in-out property <int> selected;
+    in-out property <[string]> rates;
+    in-out property <int> selected-rate;
     in-out property <string> status;
     in-out property <bool> native;
+    // The compositor can change the mode while apps stay open.
+    in-out property <bool> live;
     in-out property <int> seconds;
     callback scan();
+    callback resolution-chosen();
     callback apply();
     callback confirm(bool);
 }
@@ -41,23 +46,38 @@ export component DisplaysPage inherits Rectangle {
                 Hint { text: DisplaySettings.current; wrap: word-wrap; }
             }
             Divider {}
-            Label { text: "Resolution and refresh rate"; wrap: word-wrap; }
-            choice := Select {
-                accessible-label: "Resolution and refresh rate";
-                model: DisplaySettings.modes;
-                enabled: self.model.length > 1;
-                current-index <=> DisplaySettings.selected;
-                selected(_) => { DisplaySettings.status = ""; }
-                pointer-moved(x, y) => { root.pointer-moved(x, y); }
+            VerticalLayout {
+                spacing: Theme.space-2;
+                Label { text: "Resolution"; }
+                choice := Select {
+                    accessible-label: "Resolution";
+                    model: DisplaySettings.modes;
+                    enabled: self.model.length > 0;
+                    current-index <=> DisplaySettings.selected;
+                    selected(_) => { DisplaySettings.resolution-chosen(); }
+                    pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                }
             }
+            VerticalLayout {
+                spacing: Theme.space-2;
+                Label { text: "Refresh rate"; }
+                rate := Select {
+                    accessible-label: "Refresh rate";
+                    model: DisplaySettings.rates;
+                    enabled: self.model.length > 1;
+                    current-index <=> DisplaySettings.selected-rate;
+                    pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                }
+            }
+            if DisplaySettings.status != "": Label { text: DisplaySettings.status; wrap: word-wrap; }
             Hint {
                 wrap: word-wrap;
-                text: DisplaySettings.status != "" ? DisplaySettings.status
-                    : DisplaySettings.native ? "Save your work first. Testing restarts the desktop and closes open apps. The previous mode returns after 20 seconds unless you keep the change."
-                    : "The new mode takes effect the next time you sign in to Full Desktop.";
+                text: DisplaySettings.live ? "Your apps stay open. The previous setting returns after 20 seconds unless you keep the change."
+                    : DisplaySettings.native ? "Save your work first. Applying restarts the desktop and closes open apps. The previous setting returns after 20 seconds unless you keep the change."
+                    : "The new setting takes effect the next time you sign in to Full Desktop.";
             }
             apply := Button {
-                text: DisplaySettings.native ? "Test resolution" : "Save resolution";
+                text: DisplaySettings.live || DisplaySettings.native ? "Apply" : "Save";
                 variant: ButtonVariant.primary;
                 enabled: choice.enabled;
                 clicked => { DisplaySettings.apply(); }
@@ -79,10 +99,10 @@ export component DisplayTrial inherits Dialog {
     VerticalLayout {
         padding: Theme.space-6;
         spacing: Theme.space-3;
-        Title { text: "Keep this resolution?"; }
-        Hint { text: "Returning to your previous resolution in " + DisplaySettings.seconds + " seconds."; wrap: word-wrap; }
+        Title { text: "Keep these display settings?"; }
+        Hint { text: "Returning to the previous setting in " + DisplaySettings.seconds + " seconds."; wrap: word-wrap; }
         Button {
-            text: "Keep resolution";
+            text: "Keep";
             variant: ButtonVariant.primary;
             clicked => { DisplaySettings.confirm(true); }
             pointer-moved(x, y) => { root.pointer-moved(x, y); }

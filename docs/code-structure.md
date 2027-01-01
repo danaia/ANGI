@@ -221,7 +221,8 @@ OS swarm build policy for all harnesses. For OS work, `swarm_checks.py` can
 record one targeted check for review or run a submitted focused test against
 the recorded source revision.
 `angi-build.sh` runs native component builds. `scripts/update-jetson-desktop.sh`
-builds the development Nano's source on the workstation. The Jetson desktop
+builds the development Nano's source on the build server through
+`scripts/build-jetson-desktop-server.sh`, or on the workstation. The Jetson desktop
 recipe refreshes source mtimes before compiling an updated archive and keeps
 vendored dependencies cached. `releases.py` owns the source and rollback records.
 Buildroot and Yocto install the same role profiles and worker. The development

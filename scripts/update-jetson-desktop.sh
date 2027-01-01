@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Build the development Nano desktop from its current source using the workstation SDK.
+# Build the development Nano desktop from its current source on the build server, or on this workstation.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 
 install=false
 reuse=false
+local_build=false
 while (( $# )); do
     case "$1" in
         --install) install=true ;;
         --reuse) reuse=true ;;
-        *) echo "Usage: $0 [--install] [--reuse]" >&2; exit 2 ;;
+        --local) local_build=true ;;
+        *) echo "Usage: $0 [--install] [--reuse] [--local]" >&2; exit 2 ;;
     esac
     shift
 done
@@ -30,9 +32,11 @@ route=$(ip -o route get 10.78.0.3)
 identity=$(ssh "${ssh_options[@]}" "$destination" 'printf "%s %s\n" "$(hostname)" "$(uname -m)"')
 [[ "$identity" == 'nano aarch64' ]] || { echo "Unexpected Nano identity $identity." >&2; exit 1; }
 
-snapshot=$(ssh "${ssh_options[@]}" "$destination" 'su -s /bin/bash dana -c "cd /var/lib/agx-data/angi-dev && PYTHONPATH=/usr/libexec/agx-agent python3 -"' <<'PY'
+snapshot=$(ssh "${ssh_options[@]}" "$destination" 'su -s /bin/bash dana -c "cd /var/lib/agx-data/angi-dev && PYTHONPATH=/usr/libexec/agx-agent python3 - '"$install"'"' <<'PY'
+import contextlib, sys
 import releases
-with releases.update_lock():
+# Only an install needs the update slot; a build for review can run beside another update.
+with releases.update_lock() if sys.argv[1] == "true" else contextlib.nullcontext():
     reason = releases.guard()
     if reason:
         raise SystemExit(reason)
@@ -84,10 +88,19 @@ if $reuse && verify_artifact; then
     printf 'Reusing the verified desktop for Nano source %s.\n' "$tree"
 else
     started=$SECONDS
-    BOARD=orin-nano-super AGX_JETSON_STORAGE=nvme AGX_DESKTOP_SOURCE="$stage/source" \
-        "$root/scripts/build-yocto.sh" desktop
-    verify_artifact || { echo 'The workstation desktop artifact could not be verified.' >&2; exit 1; }
-    printf 'Workstation desktop build and verification took %s seconds.\n' "$((SECONDS - started))"
+    status=3
+    if ! $local_build; then
+        status=0
+        "$root/scripts/build-jetson-desktop-server.sh" "$stage/source" "$tree" "$artifact" || status=$?
+    fi
+    if (( status == 3 )); then
+        BOARD=orin-nano-super AGX_JETSON_STORAGE=nvme AGX_DESKTOP_SOURCE="$stage/source" \
+            "$root/scripts/build-yocto.sh" desktop
+    elif (( status )); then
+        exit "$status"
+    fi
+    verify_artifact || { echo 'The desktop artifact could not be verified.' >&2; exit 1; }
+    printf 'Desktop build and verification took %s seconds.\n' "$((SECONDS - started))"
 fi
 if ! $install; then
     exit 0

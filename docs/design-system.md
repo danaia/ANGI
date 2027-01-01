@@ -4,7 +4,8 @@ Every part of ANGI a person sees uses **Pebble Line**: the desktop shell, built-
 any new app an agent builds. This page holds the rules. Follow them exactly when you design or change a
 screen; do not invent a new look.
 
-Pebble Line is flat. There are no shadows, blur or gradients. Surfaces are outlined with faint
+Pebble Line uses flat surfaces, with a soft centered shadow behind desktop panels. Other surfaces
+do not use shadows, blur or gradients. Surfaces are outlined with faint
 1px strokes, emphasis comes from fill and weight, and there is a single accent that inverts with the
 theme. ANGI ships a **light** and a **dark** theme. A person chooses one in **Settings › Appearance**,
 and every screen must look right in both.
@@ -142,7 +143,7 @@ Poppins is the interface font (the window's default). Use the Slint type compone
   `space-5` 20, `space-6` 24, `space-8` 32, `space-10` 40, `space-12` 48. Window content pads
   `space-6` (16 in narrow windows); dialogs pad `space-8`; the login card pads `space-10`.
 - Use `stroke-hair` (1px) for ordinary outlines and dividers. Use `stroke-rule` (1.5px) for
-  window hover and focus, the current tab underline, and checkbox and radio rings.
+  the current tab underline and checkbox and radio rings.
   Use `stroke-focus` (2px) for the keyboard focus ring.
 
 ### 5. Components (Slint)
@@ -187,9 +188,9 @@ Import from `pebble/pebble.slint`. Do not use `std-widgets` `Button`, `LineEdit`
   the desktop; do not draw your own title bar. Content starts below `Theme.header` and has the
   tile's `surface` behind it. The geometry is shared with Rust in `src/wm.rs` and `src/main.rs`;
   change it only in both places.
-- Hovered, focused, and drop-target tiles use the same `focus-stroke` gradient when open,
-  and a solid `ink-muted` stroke when collapsed. Idle tiles reserve the same stroke width
-  with a transparent stroke.
+- Window tiles have no hover stroke. Hover subtly darkens the panel surface using `panel-hover`;
+  drop targets use `surface-muted`. A centered, even shadow separates each tile from the desktop.
+  Keyboard focus remains visible on individual controls.
 - Lay out as a bento: an outlined tile per topic, `space-4` to `space-6` gaps, at most one `accent`
   tile per screen. Inside a window, separate rows with a 1px `Divider` rather than boxing each one.
 - A preference row is a `Label` with a `Hint` under it on the left and its control on the right

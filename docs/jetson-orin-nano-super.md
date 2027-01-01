@@ -328,6 +328,21 @@ use `--reuse --install` to verify and install that artifact without compiling
 again. Use `angi-update gui` for a native build when working away from the
 workstation. Run one build for a live edit.
 
+**Builds started on the Nano.** `angi-build gui`, `gui-check` and `gui-test`, and so
+`angi-update gui`, compile on the build server when `~/.config/agx/build-server` holds
+its address (`host`), a build-only key (`key`) and its pinned host key
+(`.ssh/known_hosts`). Tests are compiled there and run on the Nano. If the server does
+not answer or has less than 11 GB of memory free, the Nano compiles itself, using
+`desktop-vendor` in the account's Cargo folder when it exists. Simultaneous builds queue;
+`ANGI_BUILD_LOCAL=1` forces that. Use the server's LAN address: Tailscale SSH on a
+tailnet address ignores the key's restriction.
+
+`scripts/nano-build-server/install.sh [KEY.pub]` installs the service from the
+workstation. The key can only run `serve.sh`, which compiles the submitted source in a
+container with no network and no access to the server account's files. New or changed
+libraries need one workstation build first, because the container is offline. To
+withdraw access, delete the `angi-nano-build` line from the server's `authorized_keys`.
+
 For workstation iteration, `AGX_JETSON_STORAGE=nvme ./scripts/build-yocto.sh
 desktop` builds only the desktop package against the cached target toolchain.
 The output under `output-orin-nano-super/nvme/desktop/` contains the ARM64 binary,

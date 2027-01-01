@@ -95,7 +95,7 @@ fn install_starts_with_featured_apps_and_apps_only_shows_ready_to_open_entries()
     assert_eq!(listed[6].heading, "MORE SOFTWARE");
     assert!(listed.iter().all(|entry| entry.section == INSTALL && entry.status.action == "Install"));
     let apps = results(&desktop, "Super", "", APPS, &available, &[]);
-    assert_eq!(apps.iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal", "Local Chat"]);
+    assert_eq!(apps.iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal", "Local Chat", "Agent Angi"]);
 }
 
 #[test]
@@ -215,9 +215,9 @@ fn installed_apps_come_first_under_their_own_heading_and_the_rest_follow() {
     let desktop = desktop();
     let state = with_installed(&["jq", "btop"]);
     let listed = results(&desktop, "Super", "", APPS, &state, &[]);
-    assert_eq!(listed.len(), 6, "built-in and installed apps are listed");
-    assert_eq!(listed[..4].iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal", "Local Chat"]);
-    let listed = &listed[4..];
+    assert_eq!(listed.len(), 7, "built-in and installed apps are listed");
+    assert_eq!(listed[..5].iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal", "Local Chat", "Agent Angi"]);
+    let listed = &listed[5..];
     let labels: Vec<_> = listed.iter().map(|entry| entry.label.as_str()).collect();
     assert_eq!(&labels[..2], ["jq", "btop"], "installed first, in catalogue order");
     assert!(listed[..2].iter().all(packages::is_installed));
@@ -230,7 +230,7 @@ fn installed_apps_come_first_under_their_own_heading_and_the_rest_follow() {
 fn with_nothing_installed_there_is_one_heading_and_no_empty_installed_section() {
     let desktop = desktop();
     let listed = results(&desktop, "Super", "", APPS, &available, &[]);
-    assert_eq!(listed.len(), 4);
+    assert_eq!(listed.len(), 5);
     assert!(listed.iter().all(|entry| entry.heading.is_empty()));
 }
 
@@ -285,8 +285,8 @@ fn own_desktop_files_become_apps_that_open_without_a_shell() {
     std::fs::remove_dir_all(&directory).unwrap();
     let desktop = desktop();
     let apps = results(&desktop, "Super", "", APPS, &available, &own);
-    assert_eq!(apps.iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal", "Local Chat", "Camera Recorder"]);
-    assert_eq!((apps[4].heading.as_str(), apps[4].status.action.as_str(), apps[4].command), ("INSTALLED", "Open", Cmd::UserApp(0)));
+    assert_eq!(apps.iter().map(|entry| entry.label.as_str()).collect::<Vec<_>>(), ["Web", "Files", "Terminal", "Local Chat", "Agent Angi", "Camera Recorder"]);
+    assert_eq!((apps[5].heading.as_str(), apps[5].status.action.as_str(), apps[5].command), ("INSTALLED", "Open", Cmd::UserApp(0)));
     for query in ["camera", "webcam"] {
         assert_eq!(results(&desktop, "Super", query, APPS, &available, &own)[0].command, Cmd::UserApp(0));
     }

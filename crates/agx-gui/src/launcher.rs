@@ -320,7 +320,7 @@ fn results(
     let mut catalogue = catalogue(desktop, modifier, availability, user_apps);
     let mut featured = Vec::new();
     if query.is_empty() && section == APPS {
-        for kind in [Kind::Web, Kind::Files, Kind::Terminal, Kind::LocalChat] {
+        for kind in [Kind::Web, Kind::Files, Kind::Terminal, Kind::LocalChat, Kind::AgentAngi] {
             if let Some(index) = catalogue.iter().position(|entry| entry.command == Cmd::Open(kind)) {
                 featured.push(catalogue.remove(index));
             }

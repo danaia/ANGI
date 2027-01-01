@@ -66,7 +66,8 @@ export component SettingsPanel inherits Rectangle {
     changed request => { if (root.active) { root.focus-current(); } }
     changed active => { if (root.active) { root.focus-current(); } else { root.focus-step = -1; } }
     callback pointer-moved(length, length);
-    background: Theme.panel-surface(9);
+    // The window frame supplies the panel surface and its hover state.
+    background: transparent;
     clip: true;
     property <int> focus-step: -1;
     property <bool> narrow: root.width < 620px;

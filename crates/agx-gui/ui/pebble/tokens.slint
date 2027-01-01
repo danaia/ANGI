@@ -20,6 +20,9 @@ export global Theme {
     out property <color> surface: dark ? #1b1b1b : #ffffff;
     out property <color> surface-muted: dark ? #242424 : #efefee;
     out property <color> surface-hover: dark ? #2b2b2b : #e9e9e8;
+    // Centered shadow behind desktop panels, in both themes.
+    out property <color> panel-shadow: dark ? #00000080 : #00000038;
+    out property <length> panel-shadow-blur: 16px;
     in property <color> top-bar-light-override: transparent;
     in property <color> top-bar-dark-override: transparent;
     private property <color> top-bar-override: dark ? top-bar-dark-override : top-bar-light-override;
@@ -34,6 +37,9 @@ export global Theme {
     pure function panel-override(kind: int) -> color { dark ? panel-dark-colors[kind] : panel-light-colors[kind] }
     public pure function panel-surface(kind: int) -> color {
         panel-override(kind) == transparent ? surface : panel-override(kind)
+    }
+    public pure function panel-hover(kind: int) -> color {
+        panel-surface(kind).mix(#000000, dark ? 0.88 : 0.97)
     }
     out property <color> desktop-ground: panel-override(13) == transparent ? background : panel-override(13);
     // ── Colour: strokes ─────────────────────────────────────────────────────────────────────
@@ -68,9 +74,6 @@ export global Theme {
     out property <color> terminal-cursor: #ececea40;
     out property <color> terminal-ink: #ececea;
     out property <color> terminal-ink-muted: #a1a19d;
-    // Focused-window stroke: a vertical fade from `ink-muted` at the top corners to `line` at the
-    // bottom, so the active tile reads clearly without a hard outline.
-    out property <brush> focus-stroke: @linear-gradient(180deg, ink-muted 0%, line-strong 55%, line 100%);
     // Selection highlight for text and rows that need a tint rather than a fill change.
     out property <color> selection: dark ? #ececea33 : #2b2b2b26;
 

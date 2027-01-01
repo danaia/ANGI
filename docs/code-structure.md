@@ -220,7 +220,8 @@ entry points from the current OS checkout. `os_workflow.py` provides the shared
 OS swarm build policy for all harnesses. For OS work, `swarm_checks.py` can
 record one targeted check for review or run a submitted focused test against
 the recorded source revision.
-`angi-build.sh` runs native component builds. `scripts/update-jetson-desktop.sh`
+`angi-build.sh` runs component builds, on the build server when one is configured
+(`scripts/nano-build-server/`) and natively otherwise. `scripts/update-jetson-desktop.sh`
 builds the development Nano's source on the build server through
 `scripts/build-jetson-desktop-server.sh`, or on the workstation. The Jetson desktop
 recipe refreshes source mtimes before compiling an updated archive and keeps

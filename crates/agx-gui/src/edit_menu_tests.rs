@@ -1,4 +1,4 @@
-//! The shared right-click text menu, driven with a real pointer over the launcher's search field.
+//! Launcher interaction tests, including the shared right-click text menu.
 use super::*;
 use slint::platform::{
     Clipboard, Platform, PlatformError, PointerEventButton, WindowAdapter, WindowEvent,
@@ -90,3 +90,81 @@ fn right_click_menu_pastes_selects_and_cuts_text() {
 
 /// A point in the launcher's search field at 1280×720.
 const FIELD: (f32, f32) = (640.0, 177.0);
+
+#[test]
+fn grid_navigation_and_tab_switching() {
+    use slint::platform::Key;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(TestPlatform(window.clone(), RefCell::new(None))))
+        .unwrap();
+    let ui = AppWindow::new().unwrap();
+    ui.show().unwrap();
+    let entries = [
+        ("Web", 12),
+        ("Files", 15),
+        ("Terminal", 7),
+        ("Local Chat", 17),
+        ("Agent Angi", 10),
+        ("Camera", 18),
+        ("Blender", 16),
+        ("VS Code", 16),
+        ("VLC", 16),
+        ("Google Chrome", 16),
+        ("Steam", 16),
+        ("Tailscale", 16),
+        ("Neovim", 16),
+    ];
+    ui.set_menu_rows(slint::ModelRc::new(slint::VecModel::from(
+        entries
+            .iter()
+            .map(|&(name, icon)| MenuRow {
+                label: name.into(),
+                icon,
+                initials: "NE".into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_menu_open(true);
+    let press = |key: Key| {
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+    };
+    for (width, columns) in [(320, 2), (620, 4), (1280, 5)] {
+        ui.window().set_size(slint::PhysicalSize::new(width, 720));
+        for dark in [false, true] {
+            ui.global::<Theme>().set_dark(dark);
+            slint::platform::update_timers_and_animations();
+            let mut pixels = vec![slint::Rgb8Pixel::default(); (width * 720) as usize];
+            window.request_redraw();
+            window.draw_if_needed(|renderer| {
+                renderer.render(&mut pixels, width as usize);
+            });
+            if let Some(dir) = std::env::var_os("AGX_SHOTS") {
+                let bytes = pixels.iter().flat_map(|p| [p.r, p.g, p.b]);
+                let file = format!("P6 {width} 720 255\n")
+                    .into_bytes()
+                    .into_iter()
+                    .chain(bytes)
+                    .collect::<Vec<_>>();
+                std::fs::write(
+                    std::path::Path::new(&dir).join(format!("grid-{width}-{dark}.ppm")),
+                    file,
+                )
+                .unwrap();
+            }
+        }
+        press(Key::RightArrow);
+        press(Key::DownArrow);
+        assert_eq!(ui.get_menu_index(), columns + 1);
+        press(Key::UpArrow);
+        press(Key::LeftArrow);
+        assert_eq!(ui.get_menu_index(), 0);
+    }
+    press(Key::Tab);
+    assert_eq!(ui.get_menu_section(), 1);
+    press(Key::DownArrow);
+    assert_eq!(ui.get_menu_index(), 1);
+}

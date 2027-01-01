@@ -1,7 +1,8 @@
 // Searchable launcher with Apps, Commands, Settings and Install tabs.
-import { EditMenuTarget } from "pebble/pebble.slint";
+import { LauncherTile } from "launcher-tile.slint";
+import { Button, EditMenuTarget } from "pebble/pebble.slint";
 import { MenuRow } from "data.slint";
-import { Theme, Icons, Icon, Badge, Kbd, SegmentedControl, Heading2, Hint, Caption } from "pebble/pebble.slint";
+import { Theme, Icons, Icon, Badge, Kbd, SegmentedControl, Heading2 } from "pebble/pebble.slint";
 import { ScrollView } from "std-widgets.slint";
 
 component AppIcon inherits Rectangle {
@@ -42,7 +43,8 @@ component LauncherTab inherits Rectangle {
     in property <bool> active;
     callback chosen();
     height: 32px;
-    width: 112px;
+    horizontal-stretch: 1;
+    callback pointer-moved(length, length);
     border-radius: self.height / 2;
     background: active ? Theme.surface-muted : touch.has-hover ? Theme.surface-hover : transparent;
     Text {
@@ -57,6 +59,7 @@ component LauncherTab inherits Rectangle {
         mouse-cursor: pointer;
         accessible-role: button;
         accessible-label: root.label;
+        pointer-event(e) => { root.pointer-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
         clicked => { root.chosen(); }
     }
 }
@@ -68,8 +71,13 @@ export component AppLauncher inherits Rectangle {
     in-out property <int> section: 0;
     // Row waiting for a second click (or Delete) before an installed app is removed; -1 when none.
     private property <int> confirm-remove: -1;
+    private property <bool> grid: section == 0 && search.text == "";
+    private property <int> columns: grid ? clamp(floor((panel.width - Theme.space-12) / 132px), 2, 5) : 1;
+    private property <length> stride: Theme.space-10 * 3;
+    private property <int> page: grid ? columns * max(1, floor(results.visible-height / stride)) : 5;
+    changed columns => { root.reveal-selection(); }
     // Total height of the list: the last row's position plus its slot.
-    private property <length> content-height: root.rows.length > 0 ? root.rows[root.rows.length - 1].top + 70px : 0px;
+    private property <length> content-height: grid ? ceil(rows.length / columns) * stride : root.rows.length > 0 ? root.rows[root.rows.length - 1].top + 70px : 0px;
     callback query(string);
     callback accepted(int);
     callback remove(int);
@@ -82,6 +90,7 @@ export component AppLauncher inherits Rectangle {
         if (root.selected >= 0 && root.selected < root.rows.length && root.rows[root.selected].state != 7) { root.accepted(root.selected); }
     }
     function switch-section(value: int) {
+        root.confirm-remove = -1;
         root.section = value;
         root.selected = 0;
         results.content-y = 0px;
@@ -91,11 +100,12 @@ export component AppLauncher inherits Rectangle {
     function reveal-selection() {
         if (root.selected < 0 || root.selected >= root.rows.length) { return; }
         // The first row of a section brings its heading into view with it.
-        let top = root.rows[root.selected].top - (root.rows[root.selected].heading != "" ? 34px : 0px);
+        let top = grid ? floor(selected / columns) * stride : root.rows[root.selected].top - (root.rows[root.selected].heading != "" ? 34px : 0px);
+        let bottom = grid ? top + stride : root.rows[root.selected].top + 64px;
         if (top + results.content-y < 0px) {
             results.content-y = -top;
-        } else if (root.rows[root.selected].top + 64px + results.content-y > results.visible-height) {
-            results.content-y = min(0px, results.visible-height - root.rows[root.selected].top - 64px);
+        } else if (bottom + results.content-y > results.visible-height) {
+            results.content-y = min(0px, results.visible-height - bottom);
         }
     }
     changed selected => { root.reveal-selection(); root.confirm-remove = -1; }
@@ -113,7 +123,7 @@ export component AppLauncher inherits Rectangle {
     panel := Rectangle {
         x: (parent.width - self.width) / 2;
         y: max(24px, min(72px, (parent.height - self.height) / 2));
-        width: min(660px, parent.width - 40px);
+        width: min(760px, parent.width - Theme.space-4 * 2);
         height: min(240px + max(70px, min(root.content-height, 8 * 70px + 68px)), parent.height - 64px);
         border-radius: Theme.radius-lg;
         background: Theme.surface;
@@ -122,17 +132,17 @@ export component AppLauncher inherits Rectangle {
         // Consume clicks in the panel; only the backdrop dismisses it.
         TouchArea { pointer-event(e) => { root.pointer-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } }
         VerticalLayout {
-            padding: Theme.space-6;
+            padding: panel.width < 460px ? Theme.space-2 : Theme.space-6;
             padding-bottom: 0px;
             spacing: Theme.space-4;
             HorizontalLayout {
                 height: 42px;
                 spacing: 12px;
-                AppIcon { kind: 0; }
+                if panel.width >= 460px: Icon { source: Icons.grid; width: Theme.space-8; height: Theme.space-8; color: Theme.ink; }
                 VerticalLayout {
                     spacing: 0px;
                     Heading2 { text: "Applications"; wrap: no-wrap; }
-                    Hint { text: "Monitor, connect and manage your Pi."; wrap: no-wrap; overflow: elide; }
+                    alignment: center;
                 }
                 Rectangle { horizontal-stretch: 1; }
                 VerticalLayout {
@@ -154,7 +164,7 @@ export component AppLauncher inherits Rectangle {
                     VerticalLayout { alignment: center; Icon { source: Icons.search; } }
                     Rectangle {
                         horizontal-stretch: 1;
-                        Text { x: 0px; y: 0px; width: parent.width; height: parent.height; text: "Search settings, apps or commands…"; visible: search.text == ""; color: Theme.ink-muted; font-size: Theme.text-body; horizontal-alignment: left; vertical-alignment: center; }
+                        Text { x: 0px; y: 0px; width: parent.width; height: parent.height; text: panel.width < 460px ? "Search…" : "Search settings, apps or commands…"; visible: search.text == ""; color: Theme.ink-muted; font-size: Theme.text-body; horizontal-alignment: left; vertical-alignment: center; }
                         EditMenuTarget { has-selection: search.has-selection; act(command) => { search.focus(); if command == "cut" { search.cut(); } else if command == "copy" { search.copy(); } else if command == "paste" { search.paste(); } else { search.select-all(); } } }
                         search := TextInput {
                             color: Theme.ink;
@@ -165,14 +175,17 @@ export component AppLauncher inherits Rectangle {
                             horizontal-alignment: left;
                             single-line: true;
                             accessible-label: "Search settings, apps or commands";
-                            edited => { root.selected = 0; results.content-y = 0px; root.query(self.text); }
+                            edited => { root.confirm-remove = -1; root.selected = 0; results.content-y = 0px; root.query(self.text); }
                             accepted => { root.choose(); }
                             key-pressed(e) => {
                                 if (e.text == Key.Escape) { root.dismissed(); return accept; }
-                                if (e.text == Key.DownArrow) { root.selected = min(root.selected + 1, root.rows.length - 1); return accept; }
-                                if (e.text == Key.UpArrow) { root.selected = max(root.selected - 1, 0); return accept; }
-                                if (e.text == Key.PageDown) { root.selected = min(root.selected + 5, root.rows.length - 1); return accept; }
-                                if (e.text == Key.PageUp) { root.selected = max(root.selected - 5, 0); return accept; }
+                                if (root.grid && e.text == " ") { root.choose(); return accept; }
+                                if (root.grid && e.text == Key.LeftArrow) { root.selected = max(0, root.selected - 1); return accept; }
+                                if (root.grid && e.text == Key.RightArrow) { root.selected = min(root.rows.length - 1, root.selected + 1); return accept; }
+                                if (e.text == Key.DownArrow) { root.selected = min(root.selected + root.columns, root.rows.length - 1); return accept; }
+                                if (e.text == Key.UpArrow) { root.selected = max(root.selected - root.columns, 0); return accept; }
+                                if (e.text == Key.PageDown) { root.selected = min(root.selected + root.page, root.rows.length - 1); return accept; }
+                                if (e.text == Key.PageUp) { root.selected = max(root.selected - root.page, 0); return accept; }
                                 if (e.text == Key.Delete && search.text == "") { root.try-remove(root.selected); return accept; }
                                 if (e.text == Key.Tab) { root.switch-section(Math.mod(root.section + 1, 4)); return accept; }
                                 if (e.text == Key.Backtab) { root.switch-section(Math.mod(root.section + 3, 4)); return accept; }
@@ -187,25 +200,26 @@ export component AppLauncher inherits Rectangle {
                             mouse-cursor: pointer;
                             accessible-role: button;
                             accessible-label: "Clear search";
-                            clicked => { search.text = ""; root.selected = 0; results.content-y = 0px; root.query(""); search.focus(); }
+                            clicked => { search.text = ""; root.confirm-remove = -1; root.selected = 0; results.content-y = 0px; root.query(""); search.focus(); }
                         }
                     }
                 }
             }
             HorizontalLayout {
                 height: 42px; spacing: Theme.space-3;
-                SegmentedControl {
+                if panel.width >= 480px: SegmentedControl {
                     label: "Launcher view";
                     options: ["Apps", "Commands", "Settings", "Install"];
-                    current-index: root.section;
+                    current-index <=> root.section;
                     selected(index) => { root.switch-section(index); }
                     pointer-moved(x, y) => { root.pointer-moved(x, y); }
                 }
-                Rectangle { horizontal-stretch: 1; }
-                if panel.width >= 620px: Caption {
-                    text: search.text != "" ? "SEARCH RESULTS" : root.section == 0 ? "RUNS ON ANGI"
-                        : root.section == 1 ? "DESKTOP & SESSION" : root.section == 2 ? "YOUR TOOLS" : "";
-                    vertical-alignment: center;
+                if panel.width < 480px: HorizontalLayout {
+                    for tab[index] in ["Apps", "Commands", "Settings", "Install"]: LauncherTab {
+                        label: tab; active: root.section == index;
+                        chosen => { root.switch-section(index); }
+                        pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                    }
                 }
             }
             Rectangle {
@@ -215,7 +229,18 @@ export component AppLauncher inherits Rectangle {
                     content-width: self.visible-width;
                     horizontal-scrollbar-policy: always-off;
                     vertical-scrollbar-policy: as-needed;
-                    for row[i] in root.rows: Rectangle {
+                    for row[i] in (root.grid ? root.rows : []): LauncherTile {
+                        entry: row;
+                        width: results.visible-width / root.columns;
+                        height: root.stride;
+                        x: Math.mod(i, root.columns) * self.width;
+                        y: floor(i / root.columns) * root.stride;
+                        selected: root.selected == i;
+                        point(x, y) => { root.pointer-moved(x, y); }
+                        select-entry => { root.selected = i; search.focus(); }
+                        activate => { root.selected = i; root.choose(); }
+                    }
+                    for row[i] in (root.grid ? [] : root.rows): Rectangle {
                         y: row.top;
                         height: 64px;
                         width: results.visible-width;
@@ -299,16 +324,28 @@ export component AppLauncher inherits Rectangle {
                     y: 1px;
                     height: parent.height - 1px;
                     spacing: 12px;
-                    Text { text: "↑↓  Navigate"; color: Theme.ink-muted; font-size: Theme.text-small; vertical-alignment: center; }
+                    if panel.width >= 580px: Text { text: root.grid ? "←↑↓→  Navigate" : "↑↓  Navigate"; color: Theme.ink-muted; font-size: Theme.text-small; vertical-alignment: center; }
                     if root.selected >= 0 && root.selected < root.rows.length && root.rows[root.selected].state != 7: Text {
                         text: "↵  " + (root.rows[root.selected].action != "" ? root.rows[root.selected].action
                             : root.rows[root.selected].state == 0 ? "Open" : "Working…");
                         color: Theme.ink-muted; font-size: Theme.text-small; vertical-alignment: center;
                     }
-                    if root.selected >= 0 && root.selected < root.rows.length && root.rows[root.selected].removable && search.text == "": Text { text: "Del  Remove"; color: Theme.ink-muted; font-size: Theme.text-small; vertical-alignment: center; }
-                    Text { text: "Tab  Switch view"; color: Theme.ink-muted; font-size: Theme.text-small; vertical-alignment: center; }
+                    if !root.grid && root.selected >= 0 && root.selected < root.rows.length && root.rows[root.selected].removable && search.text == "": Text { text: "Del  Remove"; color: Theme.ink-muted; font-size: Theme.text-small; vertical-alignment: center; }
+                    if panel.width >= 480px: Text { text: "Tab  Switch view"; color: Theme.ink-muted; font-size: Theme.text-small; vertical-alignment: center; }
                     Rectangle { horizontal-stretch: 1; }
-                    Text { text: root.rows.length == 1 ? "1 result" : "\{root.rows.length} results"; color: Theme.ink-muted; font-size: Theme.text-small; vertical-alignment: center; }
+                    if root.grid && panel.width >= 680px && root.selected >= 0 && root.selected < root.rows.length && !root.rows[root.selected].removable: Text {
+                        text: "Right-click to select"; color: Theme.ink-muted; font-size: Theme.text-small; vertical-alignment: center;
+                    }
+                    if root.grid && root.selected >= 0 && root.selected < root.rows.length && root.rows[root.selected].removable: VerticalLayout {
+                        alignment: center;
+                        Button {
+                            icon: Icons.trash;
+                            text: root.confirm-remove == root.selected ? "Confirm removal" : "Remove";
+                            clicked => { root.try-remove(root.selected); search.focus(); }
+                            pointer-moved(x, y) => { root.pointer-moved(x, y); }
+                        }
+                    }
+                    if !root.grid && panel.width >= 580px: Text { text: root.rows.length == 1 ? "1 result" : "\{root.rows.length} results"; color: Theme.ink-muted; font-size: Theme.text-small; vertical-alignment: center; }
                 }
             }
         }

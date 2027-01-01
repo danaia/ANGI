@@ -394,6 +394,7 @@ impl App {
                 },
                 heading: entry.heading.clone().into(),
                 badge: entry.badge.into(),
+                initials: entry.label.chars().take(2).collect::<String>().to_uppercase().into(),
                 label: entry.label.clone().into(),
                 description: entry.description.clone().into(),
                 hint: {

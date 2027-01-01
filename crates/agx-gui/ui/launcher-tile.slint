@@ -1,0 +1,71 @@
+import { MenuRow } from "data.slint";
+import { Theme, Icon, Icons } from "pebble/pebble.slint";
+
+export component LauncherTile inherits Rectangle {
+    in property <MenuRow> entry;
+    in property <bool> selected;
+    callback activate();
+    callback select-entry();
+    callback point(length, length);
+
+    // Built-ins use their launcher kind. Installed tools without artwork get a lettermark.
+    private property <image> glyph: entry.icon == 12 ? Icons.globe
+        : entry.icon == 15 ? Icons.folder
+        : entry.icon == 7 ? Icons.terminal
+        : entry.icon == 17 ? @image-url("icons/apps/chat.svg")
+        : entry.icon == 18 ? @image-url("icons/apps/camera.svg")
+        : entry.label == "Agent Angi" ? Icons.sparkle
+        : entry.label == "Blender" ? Icons.model
+        : entry.label == "VS Code" ? Icons.code
+        : entry.label == "VLC" ? Icons.cone
+        : entry.label == "GStreamer" ? Icons.media
+        : entry.label == "Google Chrome" ? Icons.browser
+        : entry.label == "Chromium" ? @image-url("icons/apps/web.svg")
+        : entry.label == "Steam" ? Icons.gamepad
+        : entry.label == "Tailscale" ? Icons.mesh
+        : @image-url("icons/apps/applications.svg");
+    private property <bool> lettermark: glyph == @image-url("icons/apps/applications.svg");
+    private property <color> ink: selected ? Theme.on-accent : Theme.ink;
+
+    well := Rectangle {
+        y: Theme.space-2;
+        width: Theme.space-8 * 2; height: self.width;
+        border-radius: Theme.radius-md;
+        background: root.selected ? Theme.accent : touch.has-hover ? Theme.surface-hover : Theme.surface-muted;
+        if !root.lettermark: Icon {
+            width: Theme.space-8; height: self.width;
+            source: root.glyph; color: root.ink;
+        }
+        if root.lettermark: Text {
+            text: root.entry.initials; color: root.ink;
+            horizontal-alignment: center; vertical-alignment: center;
+            font-size: Theme.text-heading-2; font-weight: 600;
+        }
+    }
+    Text {
+        y: well.y + well.height + Theme.space-2;
+        width: parent.width - Theme.space-2; height: Theme.space-5;
+        horizontal-alignment: center; vertical-alignment: center;
+        text: root.entry.label; overflow: elide;
+        font-size: Theme.text-body-sm; font-weight: root.selected ? 600 : 500;
+        color: Theme.ink;
+    }
+    if entry.state == 5 || (entry.running && entry.state == 0): Text {
+        y: parent.height - Theme.space-5; height: Theme.space-4;
+        text: root.entry.state == 5 ? "Update" : "Running";
+        color: Theme.ink-muted; font-size: Theme.text-caption; horizontal-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: root.entry.label + ". " + root.entry.description;
+        accessible-action-default => { root.activate(); }
+        pointer-event(e) => {
+            root.point(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.select-entry();
+            }
+        }
+        clicked => { root.activate(); }
+    }
+}

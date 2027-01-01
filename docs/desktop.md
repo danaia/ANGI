@@ -4,6 +4,8 @@
 
 The desktop starts in **windowed** mode: Settings fills the left half, with the ANGI overview above CPU and Memory and storage on the right. The overview uses `brand/brand-mark-text.svg`. All five workspaces start in windowed mode; click the layout icon in the top bar or press **Super+L** to switch to tiling. Windows still at their initial positions follow display size changes; moved or resized windows keep their custom geometry.
 
+Hover over an edge or corner of a floating window and a thin outline fades in along the part a drag will resize. The grab zone reaches 12 px outside the window and 6 px inside. Corners reach 32 px along both sides.
+
 Click the date or time in the top bar to open the calendar. Drag the lower-right corner to resize it. At larger sizes, the month grid shows saved events and recurring U.S. federal holidays, including observed dates. Wider cells show event start times, and taller cells fit more entries. Multi-day events carry their color across the dates they cover. Choose a date to see its agenda or add an event. Select a saved event to edit its start, end, color, or details, or to delete it. You can choose a date from a month grid and scroll through time choices in either 12-hour or 24-hour format. New events return you to the month after saving, and edits return you to the event’s agenda. The clock format, time zone, and events are saved for the current account.
 
 Click the **memory** bar in **Memory and storage** on workspace 1 to see live resident memory usage by process. Click the **Memory** heading to reverse the sort order. Select a row to see its risk explanation. **End process…** lets you request a normal stop or explicitly force it. System, other-account, and desktop startup processes are protected. A **Lower risk** label still means the process's current task will stop.
@@ -398,6 +400,18 @@ means adding its app to `resolve()` there.
 Choose a row in **Install** to start a background job. The launcher shows its progress and makes the app available in **Apps** when installation succeeds. A featured app that cannot run on the current device shows the reason. Newly installed commands are available in existing Terminal sessions. Select **Remove** or press Delete on an installed row to remove its runtime. App preferences and files are kept.
 
 The installer checks the running target before offering a package. On the Pi 5, the native GStreamer package exposes `gst-launch-1.0` and `gst-inspect-1.0` in ANGI Terminal. Blender, VS Code, and VLC require a matching native package and open in the [ANGI Wayland session](#native-wayland-session). Users with a previously installed Debian-runtime package can remove it through `angi-update app remove ID` and keep its settings and data.
+
+**Web history and suggestions.** ANGI Web's address bar takes addresses and search words. Plain words open a
+Google search; nothing is sent while typing. A list under the bar offers a completion, a search, and matching
+bookmarks and pages, best first by how often and how recently they were opened. Sites that were typed, opened
+more than once or bookmarked are also finished inline. Up and Down choose, Enter opens, Esc closes the list,
+and Shift+Delete removes the chosen page from history. **Ctrl+H** or the clock button opens History, where
+pages can be searched, removed or all cleared. Pages are kept for 90 days, up to 5,000 addresses, in
+`~/.config/agx/web-history.jsonl`, readable only by the account. Chromium and Google Chrome keep their own.
+
+**Web bookmarks.** The star or **Ctrl+D** saves the open page to the bookmark bar, or removes it from the bar and
+its folders. Importing adds to pages already saved. Bookmarks are kept in `~/.config/agx/bookmarks.json`; a file
+that cannot be read is set aside as `bookmarks.json.unreadable-TIME` and never overwritten.
 
 **Browsers.** ANGI Web uses WPE WebKit with GPU-accelerated rendering on the Pi. Its frames reach the desktop as DMA-BUFs imported into the FemtoVG GL context on both the standalone DRM/KMS desktop and the Wayland session; the software renderer and VNC-only display use the CPU frame transport. Set `AGX_WEB_TRACE=1` to log the active bridge and its frame rate. On a Pi 5 Wayland session, scrolling a long page took about 0.5 CPU cores on the GPU bridge against 1.2 on the CPU bridge. The appliance desktop runs directly on DRM/KMS. External graphical browsers require a display-server integration.
 

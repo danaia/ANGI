@@ -20,7 +20,14 @@ impl App {
         if ui.global::<Web>().get_popup_kind() != 0 && !(mods.alt && name == "tab") {
             return Some(false);
         }
+        if name == "escape" && ui.global::<Web>().get_history_open() {
+            self.history_toggle(ui);
+            return Some(true);
+        }
         if name == "escape" && ui.global::<Web>().get_address_focused() {
+            if self.suggestions_dismiss(ui) {
+                return Some(true);
+            }
             let uri = if self.browser.uri.is_empty() {
                 protocol::HOME
             } else {
@@ -37,7 +44,16 @@ impl App {
         if mods.ctrl && self.browser.tab_shortcut(ui, name, mods.shift) {
             return Some(true);
         }
+        if mods.ctrl && !mods.shift && name == "h" {
+            self.history_toggle(ui);
+            return Some(true);
+        }
+        if mods.ctrl && !mods.shift && name == "d" {
+            self.bookmarks_toggle(ui);
+            return Some(true);
+        }
         if mods.ctrl && name == "l" {
+            ui.global::<Web>().set_history_open(false);
             self.browser.focus_address(ui, true);
             return Some(true);
         }
@@ -61,6 +77,7 @@ impl App {
         if self.desk.focused() != Some(Kind::Web)
             || self.modk.held(mods)
             || ui.global::<Web>().get_address_focused()
+            || ui.global::<Web>().get_history_open()
             || ui.get_menu_open()
             || ui.global::<Web>().get_popup_kind() != 0
         {

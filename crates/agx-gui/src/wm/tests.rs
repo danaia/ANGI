@@ -539,3 +539,53 @@ fn fresh_desktop_keeps_three_workspaces_empty() {
         assert_eq!(desktop.focused(), None);
     }
 }
+
+#[test]
+fn edge_zones_grab_a_little_outside_and_corners_grab_both_sides() {
+    use super::scene::edges_at;
+    let r = Rect::new(300.0, 200.0, 400.0, 300.0);
+    let mid_y = r.y + r.h / 2.0;
+    // A straight edge grabs a band outside the window and a thin band inside it.
+    assert_eq!(
+        edges_at(r, r.x - 10.0, mid_y),
+        Some(Edges { left: true, ..Default::default() })
+    );
+    assert_eq!(
+        edges_at(r, r.right() - 3.0, mid_y),
+        Some(Edges { right: true, ..Default::default() })
+    );
+    // Well inside the body, nothing is an edge.
+    assert_eq!(edges_at(r, r.x + 50.0, mid_y), None);
+    // Near a corner, both of its edges grab together.
+    assert_eq!(
+        edges_at(r, r.x + 5.0, r.y + 5.0),
+        Some(Edges { left: true, top: true, ..Default::default() })
+    );
+    assert_eq!(
+        edges_at(r, r.right() + 6.0, r.bottom() + 6.0),
+        Some(Edges { right: true, bottom: true, ..Default::default() })
+    );
+    // Along a side, the corner still grabs a little way from the curve, then only the side does.
+    let corner = Some(Edges { right: true, bottom: true, ..Default::default() });
+    assert_eq!(edges_at(r, r.right() + 4.0, r.bottom() - 30.0), corner);
+    assert_eq!(edges_at(r, r.right() - 18.0, r.bottom() - 18.0), corner);
+    assert_eq!(
+        edges_at(r, r.right() + 4.0, r.bottom() - 40.0),
+        Some(Edges { right: true, ..Default::default() })
+    );
+    // Content beside a side, and the header beside its buttons, stay usable.
+    assert_eq!(edges_at(r, r.x + 8.0, mid_y), None);
+    assert_eq!(edges_at(r, r.right() - 11.0, r.y + 11.0), None);
+}
+
+#[test]
+fn header_buttons_still_win_next_to_the_top_corner() {
+    let mut d = desk();
+    d.cycle_layout();
+    let r = rect(&d, Kind::Cpu);
+    let close_x = r.right() - BTN_INSET - 5.0;
+    assert!(matches!(
+        d.hit(close_x, r.y + 10.0),
+        Hit::Button(Kind::Cpu, Button::Close)
+    ));
+}

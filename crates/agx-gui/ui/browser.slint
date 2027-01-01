@@ -5,7 +5,26 @@ import { TextField, Icons, Icon } from "pebble/pebble.slint";
 export struct WebOption { label: string, enabled: bool, selected: bool }
 export struct BookmarkItem { title: string, letter: string, icon: image, has-icon: bool, compact: bool, url: string, folder: bool, pinned: bool, open: bool }
 export struct BookmarkRow { title: string, icon: image, has-icon: bool, url: string, folder: bool, open: bool }
+// `kind`: 0 search, 1 address, 2 history, 3 bookmark.
+export struct WebSuggestion { kind: int, title: string, detail: string, icon: image, has-icon: bool }
+export struct WebHistoryRow { heading: bool, title: string, detail: string, time: string, url: string, icon: image, has-icon: bool }
 export global Web {
+    in property <[WebSuggestion]> suggestions;
+    in-out property <int> suggestion-index: -1;
+    // Where the ending added to the typed address starts, or -1.
+    in property <int> complete-from: -1;
+    callback address-edited(string);
+    callback suggestion-move(int);
+    callback suggestion-pick(int);
+    callback suggestion-remove(int) -> bool;
+    in property <[WebHistoryRow]> history;
+    in-out property <bool> history-open: false;
+    in property <string> history-error;
+    callback history-toggle();
+    callback history-query(string);
+    callback history-open-page(string);
+    callback history-remove(string);
+    callback history-clear();
     in property <[BookmarkItem]> bookmarks;
     in property <[[BookmarkRow]]> menus;
     in-out property <int> bar-width: 0;
@@ -92,9 +111,19 @@ export component BrowserPanel inherits Rectangle {
         NavigationIcon { x: 72px; y: 7px; action: 2; }
         NavigationIcon { x: 104px; y: 7px; action: 3; }
         address := TextField {
-            x: 144px; y: 6px; width: max(1px, parent.width - 188px); height: 32px;
+            x: 144px; y: 6px; width: max(1px, parent.width - 220px); height: 32px;
             text <=> Web.address;
-            placeholder-text: "Enter a website address";
+            placeholder-text: "Search or enter an address";
+            edited(text) => {
+                Web.address-edited(text);
+                if Web.complete-from >= 0 { self.select-from(Web.complete-from); }
+            }
+            key-pressed(e) => {
+                if e.text == Key.DownArrow { Web.suggestion-move(1); return accept; }
+                if e.text == Key.UpArrow { Web.suggestion-move(-1); return accept; }
+                if e.text == Key.Delete && e.modifiers.shift && Web.suggestion-remove(Web.suggestion-index) { return accept; }
+                reject
+            }
             accepted => { Web.navigate(self.text); }
         }
         if Web.loading: Rectangle {
@@ -194,8 +223,16 @@ export component BrowserTabs inherits Rectangle {
 // the panel contents beneath that layer never receive clicks.
 export component BookmarkChrome inherits Rectangle {
     property <int> dots: 0;
-    // Toolbar row: the star; below it, the bar.
+    // Toolbar row: History and the star; below it, the bar.
     Rectangle { x: 0; y: 0; width: parent.width; height: 44px; background: transparent;
+        Rectangle {
+            x: parent.width - 72px; y: 7px; width: 30px; height: 30px; border-radius: 15px;
+            background: Web.history-open ? Theme.surface-muted : history-touch.has-hover ? Theme.surface-hover : transparent;
+            accessible-role: button;
+            accessible-label: "History";
+            Icon { x: 7px; y: 7px; width: 16px; height: 16px; source: Icons.history; color: Theme.ink; }
+            history-touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { Web.history-toggle(); } }
+        }
         Rectangle {
             x: parent.width - 40px; y: 7px; width: 30px; height: 30px; border-radius: 15px;
             background: transparent;

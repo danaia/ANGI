@@ -45,6 +45,8 @@ mod network;
 mod network_safety;
 mod night_light;
 #[cfg(test)]
+mod edge_glow_tests;
+#[cfg(test)]
 mod edit_menu_tests;
 #[cfg(test)]
 mod panel_menu_tests;

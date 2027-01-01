@@ -45,17 +45,46 @@ struct CalendarState {
     picker_month: i32,
 }
 
+/// The account's time zone and clock style, for times shown outside the calendar.
+pub(crate) struct Clock(Preferences);
+
+impl Clock {
+    pub(crate) fn load() -> Self {
+        Self(settings::config_file("calendar.json").and_then(|path| load(&path).ok()).unwrap_or_default())
+    }
+
+    /// Local time for seconds since 1970.
+    pub(crate) fn at(&self, seconds: u64) -> Option<NaiveDateTime> {
+        local_at(self.0.time_zone, SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(seconds))?)
+    }
+
+    pub(crate) fn time(&self, time: chrono::NaiveTime) -> String {
+        clock_text(time.hour(), time.minute(), self.0.twelve_hour)
+    }
+
+    /// "Mon 5 January", with the year when it is not `this_year`.
+    pub(crate) fn day(&self, date: NaiveDate, this_year: i32) -> String {
+        let name = DAYS[date.weekday().num_days_from_sunday() as usize];
+        let year = if date.year() == this_year { String::new() } else { format!(" {}", date.year()) };
+        format!("{name} {} {}{year}", date.day(), MONTHS[date.month0() as usize])
+    }
+}
+
 fn local_time(zone: Option<Tz>) -> Option<NaiveDateTime> {
+    local_at(zone, SystemTime::now())
+}
+
+fn local_at(zone: Option<Tz>, at: SystemTime) -> Option<NaiveDateTime> {
     if let Some(zone) = zone {
         return Some(
-            DateTime::<Utc>::from(SystemTime::now())
+            DateTime::<Utc>::from(at)
                 .with_timezone(&zone)
                 .naive_local(),
         );
     }
-    // SAFETY: localtime_r initializes the supplied tm, and time accepts a null output pointer.
+    let now = at.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs() as libc::time_t;
+    // SAFETY: localtime_r initializes the supplied tm.
     let result = unsafe {
-        let now = libc::time(std::ptr::null_mut());
         let mut result = std::mem::zeroed();
         (!libc::localtime_r(&now, &mut result).is_null()).then_some(result)?
     };

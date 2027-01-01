@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 use std::{
     fs,
+    io::Write,
     path::{Path, PathBuf},
 };
 
@@ -91,15 +92,21 @@ impl Bar {
         self.all().map(|item| item.links().len()).sum()
     }
 
+    /// Every bookmark as a title and address.
+    pub fn links(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.all().flat_map(Entry::links).filter_map(|link| Some((link.title.as_str(), link.url.as_deref()?)))
+    }
+
     pub fn contains(&self, url: &str) -> bool {
         self.all().any(|item| item.links().iter().any(|link| link.url.as_deref() == Some(url)))
     }
 
-    /// Adds a link at the end of the bar, or removes every top-level copy. Returns true if added.
+    /// Adds a link at the end of the bar, or removes every copy, in folders too. Returns true if added.
     pub fn toggle(&mut self, title: &str, url: &str) -> bool {
-        let before = self.items.len();
-        self.items.retain(|item| item.url.as_deref() != Some(url));
-        if self.items.len() != before {
+        if self.contains(url) {
+            for list in [&mut self.items, &mut self.other, &mut self.mobile] {
+                remove(list, url);
+            }
             return false;
         }
         match Entry::link(title, url) {
@@ -109,6 +116,29 @@ impl Bar {
             }
             None => false,
         }
+    }
+
+    /// Adds the links of `old` that an import did not bring, so pages starred here are kept.
+    pub fn keep(&mut self, old: &Bar) -> usize {
+        let before = self.items.len();
+        for (title, url) in old.links() {
+            if !self.contains(url) {
+                self.items.extend(Entry::link(title, url));
+            }
+        }
+        self.items.len() - before
+    }
+
+    /// Loads the saved bar. A file that exists but cannot be read is set aside, never overwritten.
+    pub fn open(path: &Path) -> Option<Self> {
+        let bar = Self::load(path);
+        if bar.is_none() && fs::metadata(path).is_ok_and(|meta| meta.len() > 0) {
+            let stamp = std::time::UNIX_EPOCH.elapsed().map_or(0, |age| age.as_secs());
+            let aside = path.with_extension(format!("json.unreadable-{stamp}"));
+            eprintln!("agx-gui: bookmarks could not be read; kept as {}", aside.display());
+            let _ = fs::rename(path, aside);
+        }
+        bar
     }
 
     pub fn load(path: &Path) -> Option<Self> {
@@ -132,8 +162,18 @@ impl Bar {
         let list = |items: &[Entry]| items.iter().map(Entry::to_json).collect::<Vec<_>>();
         let text = json!({"bar": list(&self.items), "other": list(&self.other), "mobile": list(&self.mobile)});
         let temporary = path.with_extension("json.tmp");
-        fs::write(&temporary, serde_json::to_vec_pretty(&text)?)?;
+        let mut file = fs::File::create(&temporary)?;
+        file.write_all(&serde_json::to_vec_pretty(&text)?)?;
+        // Reach the disk before replacing the old file, so a power cut cannot leave it empty.
+        file.sync_all()?;
         fs::rename(temporary, path)
+    }
+}
+
+fn remove(list: &mut Vec<Entry>, url: &str) {
+    list.retain(|item| item.url.as_deref() != Some(url));
+    for item in list {
+        remove(&mut item.children, url);
     }
 }
 
@@ -390,6 +430,37 @@ mod tests {
         let mut loaded = loaded;
         assert!(!loaded.toggle("New", "https://new.test/"));
         assert!(!loaded.contains("https://new.test/"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn removing_reaches_folders_and_an_import_keeps_starred_pages() {
+        let mut bar = parse_html(EXPORT);
+        assert!(!bar.toggle("News", "https://news.test/"));
+        assert!(!bar.contains("https://news.test/"));
+        let mut mine = Bar::default();
+        mine.toggle("Mine", "https://mine.test/");
+        mine.toggle("Other", "http://other.test/");
+        let mut imported = parse_html(EXPORT);
+        assert_eq!(imported.keep(&mine), 1);
+        assert!(imported.contains("https://mine.test/"));
+        assert_eq!(imported.count(), 4);
+    }
+
+    #[test]
+    fn an_unreadable_file_is_set_aside_not_lost() {
+        let dir = std::env::temp_dir().join(format!("angi-bookmarks-bad-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("bookmarks.json");
+        fs::write(&path, "{\"bar\": [").unwrap();
+        assert!(Bar::open(&path).is_none());
+        let mut bar = Bar::default();
+        bar.toggle("New", "https://new.test/");
+        bar.save(&path).unwrap();
+        let mut kept: Vec<_> = fs::read_dir(&dir).unwrap().map(|f| f.unwrap().path()).collect();
+        kept.retain(|file| *file != path);
+        assert_eq!(fs::read_to_string(&kept[0]).unwrap(), "{\"bar\": [");
+        assert_eq!(Bar::open(&path).unwrap(), bar);
         fs::remove_dir_all(dir).unwrap();
     }
 }

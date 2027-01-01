@@ -9,8 +9,9 @@ export { Services, ServiceRow }
 import { ServiceUpdateDialog } from "services-dialog.slint";
 import { ServiceUpdateProgress } from "services-progress.slint";
 import { BuildNotice } from "build-notice.slint";
-import { Web, WebOption, BookmarkItem, BookmarkRow, BrowserPanel, BrowserTabs, BookmarkChrome, BookmarkMenus } from "browser.slint";
-export { Web, WebOption, BookmarkItem, BookmarkRow }
+import { BrowserHistory } from "browser-history.slint";
+import { Web, WebOption, WebSuggestion, WebHistoryRow, BookmarkItem, BookmarkRow, BrowserPanel, BrowserTabs, BookmarkChrome, BookmarkMenus } from "browser.slint";
+export { Web, WebOption, WebSuggestion, WebHistoryRow, BookmarkItem, BookmarkRow }
 import { Terminal, TerminalRow, TerminalRun, TerminalPanel, TerminalView } from "terminal.slint";
 export { Terminal, TerminalRow, TerminalRun, TerminalView }
 import { BrowserPopup } from "browser-popup.slint";
@@ -53,6 +54,7 @@ import { SettingsPanel, MouseSettings, BluetoothSettings, BtDevice, BtApproval, 
 export { MouseSettings, BluetoothSettings, BtDevice, BtApproval, AppearanceSettings, SoundSettings, SecuritySettings, DriverRow, DriversSettings, NetworkSettings }
 import { AppLauncher } from "launcher.slint";
 import { HoverTip } from "hover-tip.slint";
+import { EdgeGlow, EdgeInput } from "edge-glow.slint";
 import { VisibleItems } from "visible-items.slint";
 export { VisibleItems }
 import { Cursor } from "cursor.slint";
@@ -170,6 +172,12 @@ component WindowFrame inherits Rectangle {
         x: Theme.frame-inset; y: Theme.header + 114px;
         width: max(0px, parent.width - 2 * Theme.frame-inset); height: max(0px, parent.height - Theme.header - 114px - Theme.frame-inset);
     }
+    if win.kind == 7 && !win.collapsed: BrowserHistory {
+        x: Theme.frame-inset; y: Theme.header + 36px;
+        width: max(0px, parent.width - 2 * Theme.frame-inset); height: max(0px, parent.height - self.y - Theme.frame-inset);
+        active: win.focused;
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
+    }
     if win.kind == 2 && !win.collapsed: MemoryPanel {
         x: Theme.frame-inset; y: Theme.header + 1px;
         width: max(0px, parent.width - 2 * Theme.frame-inset);
@@ -275,6 +283,12 @@ export component AppWindow inherits Window {
     in-out property <length> cursor-x;
     in-out property <length> cursor-y;
     in-out property <bool> cursor-seen: false;
+    // The floating window whose resize edge the pointer is over (-1 for none), and which edges.
+    in property <int> edge-kind: -1;
+    in property <bool> edge-left: false;
+    in property <bool> edge-right: false;
+    in property <bool> edge-top: false;
+    in property <bool> edge-bottom: false;
     in property <bool> ghost-visible: false;
     in property <length> ghost-x;
     in property <length> ghost-y;
@@ -438,6 +452,21 @@ export component AppWindow inherits Window {
                     width: parent.width; height: parent.height;
                     win: w;
                     hovered: hover.has-hover;
+                    cursor: root.cursor;
+                    hide-cursor: root.draw-cursor || root.custom-resize-cursor;
+                    pointer(k, b, x, y, c, a, s, m) => { root.pointer(k, b, x, y, c, a, s, m); }
+                    scroll(dx, dy, c, a, s, m) => { root.scroll(dx, dy, c, a, s, m); }
+                    pointer-moved(x, y) => { root.track-cursor(x, y); }
+                }
+                EdgeGlow {
+                    width: parent.width; height: parent.height;
+                    left: w.kind == root.edge-kind && root.edge-left;
+                    right: w.kind == root.edge-kind && root.edge-right;
+                    top: w.kind == root.edge-kind && root.edge-top;
+                    bottom: w.kind == root.edge-kind && root.edge-bottom;
+                }
+                if w.floating && !w.collapsed: EdgeInput {
+                    width: parent.width; height: parent.height;
                     cursor: root.cursor;
                     hide-cursor: root.draw-cursor || root.custom-resize-cursor;
                     pointer(k, b, x, y, c, a, s, m) => { root.pointer(k, b, x, y, c, a, s, m); }

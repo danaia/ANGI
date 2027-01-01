@@ -216,7 +216,10 @@ impl App {
 
     fn update_pointer(&mut self, ui: &AppWindow, x: f32, y: f32) {
         match self.moved(x, y) {
-            Motion::Cursor => ui.set_cursor(self.cursor),
+            Motion::Cursor => {
+                ui.set_cursor(self.cursor);
+                self.push_edge(ui);
+            }
             Motion::Overlay => {
                 self.view.target(self.target);
                 self.refresh_drag(ui);

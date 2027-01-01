@@ -204,9 +204,32 @@ impl App {
         self.refresh(ui);
     }
 
+    /// Tells the desktop which floating window's edge the pointer is over, so it can draw the
+    /// outline a resize will grab. A resize in progress keeps the edges it started with.
+    pub(super) fn push_edge(&self, ui: &AppWindow) {
+        let edge = match self.drag {
+            Drag::ResizeFloat { kind, edges } => Some((kind, edges)),
+            _ => match self.view.scene.borrow().hit(self.last.0, self.last.1) {
+                wm::Hit::Edge(kind, edges) => Some((kind, edges)),
+                _ => None,
+            },
+        };
+        match edge {
+            Some((kind, e)) => {
+                ui.set_edge_kind(kind.index() as i32);
+                ui.set_edge_left(e.left);
+                ui.set_edge_right(e.right);
+                ui.set_edge_top(e.top);
+                ui.set_edge_bottom(e.bottom);
+            }
+            None => ui.set_edge_kind(-1),
+        }
+    }
+
     pub(super) fn refresh_drag(&self, ui: &AppWindow) {
         ui.set_dragging(!matches!(self.drag, Drag::None));
         ui.set_cursor(self.cursor);
+        self.push_edge(ui);
         match self.ghost {
             Some(g) => {
                 ui.set_ghost_x(g.x);

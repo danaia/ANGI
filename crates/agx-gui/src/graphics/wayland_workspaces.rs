@@ -31,6 +31,24 @@ pub(crate) fn mark_desktop_opaque(ui: &crate::AppWindow) {
     });
 }
 
+/// Lets the pointer through an overlay window, which would otherwise cover the desktop while empty.
+pub(crate) fn pass_pointer_through(overlay: &crate::VolumeHudWindow) {
+    use i_slint_backend_winit::WinitWindowAccessor;
+
+    let weak = overlay.as_weak();
+    let _ = slint::spawn_local(async move {
+        if let Some(overlay) = weak.upgrade()
+            && let Ok(window) = overlay.window().winit_window().await
+        {
+            if let Err(error) = window.set_cursor_hittest(false) {
+                eprintln!("agx-gui: volume overlay takes the pointer: {error}");
+            }
+            // The new input region applies with the next frame.
+            window.request_redraw();
+        }
+    });
+}
+
 pub(crate) fn select(index: usize) {
     send(&format!("S{index}"));
 }

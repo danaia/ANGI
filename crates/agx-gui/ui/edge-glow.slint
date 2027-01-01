@@ -1,0 +1,96 @@
+import { Theme } from "pebble/pebble.slint";
+import { DesktopInput } from "desktop-input.slint";
+
+// One visible part of the resize outline: a window-sized rounded border seen through a clip. Every
+// part shares the frame's own geometry, so a stroke always lies exactly on the panel's edge.
+component EdgePart inherits Rectangle {
+    in property <bool> on;
+    in property <length> radius;
+    in property <length> frame-width;
+    in property <length> frame-height;
+    clip: true;
+    opacity: root.on ? 1 : 0;
+    // Quick to answer the pointer, slow to let go.
+    animate opacity { duration: root.on ? 180ms : 500ms; easing: ease-in-out; }
+    Rectangle {
+        x: -root.x;
+        y: -root.y;
+        width: root.frame-width;
+        height: root.frame-height;
+        border-radius: root.radius;
+        border-width: Theme.stroke-focus;
+        border-color: Theme.ink;
+    }
+}
+
+// The edge or corner of a floating window that a drag would resize, faded in under the pointer.
+export component EdgeGlow inherits Rectangle {
+    in property <bool> left;
+    in property <bool> right;
+    in property <bool> top;
+    in property <bool> bottom;
+    // The same radius as WindowFrame.
+    private property <length> radius: min(Theme.radius-lg, root.height / 2);
+    // A corner shows its curve and a short run of both sides.
+    private property <length> corner: min(root.radius + Theme.space-2, min(root.width, root.height) / 2);
+    private property <length> line: Theme.stroke-focus;
+
+    for side in [0, 1]: EdgePart {
+        on: !root.top && !root.bottom && (side == 0 ? root.left : root.right);
+        radius: root.radius; frame-width: root.width; frame-height: root.height;
+        x: side == 0 ? 0px : root.width - root.line;
+        y: root.radius;
+        width: root.line;
+        height: max(0px, root.height - 2 * root.radius);
+    }
+    for side in [0, 1]: EdgePart {
+        on: !root.left && !root.right && (side == 0 ? root.top : root.bottom);
+        radius: root.radius; frame-width: root.width; frame-height: root.height;
+        x: root.radius;
+        y: side == 0 ? 0px : root.height - root.line;
+        width: max(0px, root.width - 2 * root.radius);
+        height: root.line;
+    }
+    // Top left, top right, bottom left, bottom right.
+    for i in [0, 1, 2, 3]: EdgePart {
+        private property <bool> at-right: mod(i, 2) == 1;
+        private property <bool> at-bottom: i >= 2;
+        on: (self.at-right ? root.right : root.left) && (self.at-bottom ? root.bottom : root.top);
+        radius: root.radius; frame-width: root.width; frame-height: root.height;
+        x: self.at-right ? root.width - root.corner : 0px;
+        y: self.at-bottom ? root.height - root.corner : 0px;
+        width: root.corner;
+        height: root.corner;
+    }
+}
+
+// Takes the pointer along a floating window's edges, above its own content and the windows behind it.
+// The sizes mirror EDGE_OUT, EDGE_IN, CORNER_TOP and CORNER_BOTTOM in wm/scene.rs.
+export component EdgeInput inherits Rectangle {
+    in property <int> cursor;
+    in property <bool> hide-cursor;
+    callback pointer(int, int, length, length, bool, bool, bool, bool);
+    callback scroll(float, float, bool, bool, bool, bool);
+    callback pointer-moved(length, length);
+    private property <length> out: 12px;
+    private property <length> inset: 6px;
+    private property <length> corner-top: 10px;
+    private property <length> corner-bottom: 20px;
+    private property <length> band: root.out + root.inset;
+
+    // Left and right sides, top and bottom, then the four corner squares.
+    for i in [0, 1, 2, 3, 4, 5, 6, 7]: DesktopInput {
+        private property <length> corner: i < 6 ? root.corner-top : root.corner-bottom;
+        x: i == 1 ? root.width - root.inset
+            : i == 5 || i == 7 ? root.width - self.corner
+            : i == 4 || i == 6 ? 0px : -root.out;
+        y: i == 3 ? root.height - root.inset : i >= 6 ? root.height - self.corner : i >= 4 ? 0px : -root.out;
+        width: i < 2 ? root.band : i < 4 ? root.width + 2 * root.out : self.corner;
+        height: i < 2 ? root.height + 2 * root.out : i < 4 ? root.band : self.corner;
+        cursor: root.cursor;
+        hide-cursor: root.hide-cursor;
+        pointer(k, b, x, y, c, a, s, m) => { root.pointer(k, b, x, y, c, a, s, m); }
+        scroll(dx, dy, c, a, s, m) => { root.scroll(dx, dy, c, a, s, m); }
+        pointer-moved(x, y) => { root.pointer-moved(x, y); }
+    }
+}

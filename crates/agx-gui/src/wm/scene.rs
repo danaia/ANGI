@@ -3,7 +3,16 @@ use super::{
     Axis, BORDER, BTN_INSET, BTN_W, Button, Edges, HEADER, Handle, Hit, Kind, Placed, Rect, Scene,
 };
 const GRAB: f32 = 8.0;
-const EDGE: f32 = 6.0;
+/// How far outside a floating window its edges still grab a resize.
+const EDGE_OUT: f32 = 12.0;
+/// How far inside a floating window its edges grab a resize. The header keeps its top band.
+const EDGE_IN: f32 = 6.0;
+/// A point on one edge this close to the next also grabs that one, for a diagonal resize.
+const CORNER_REACH: f32 = 32.0;
+/// Inside the window, a square that covers the rounded corner. It is smaller at the top, where the
+/// header's buttons are, than at the bottom.
+const CORNER_TOP: f32 = 10.0;
+const CORNER_BOTTOM: f32 = 20.0;
 
 impl Scene {
     pub fn handle_ratio(&self, split: u32, pointer_x: f32, pointer_y: f32) -> Option<f32> {
@@ -54,20 +63,41 @@ fn handle_hit(h: &Handle, x: f32, y: f32) -> Option<Hit> {
     inside.then_some(Hit::Handle(*h))
 }
 
+/// The edges a point grabs for a resize. Near a corner both of its edges grab together.
+pub(crate) fn edges_at(r: Rect, x: f32, y: f32) -> Option<Edges> {
+    let within = |d: f32| Edges {
+        left: x < r.x + d,
+        right: x >= r.right() - d,
+        top: y < r.y + d,
+        bottom: y >= r.bottom() - d,
+    };
+    let (edge, reach) = (within(EDGE_IN), within(CORNER_REACH));
+    let (top, bottom) = (within(CORNER_TOP), within(CORNER_BOTTOM));
+    let in_square =
+        (top.top && (top.left || top.right)) || (bottom.bottom && (bottom.left || bottom.right));
+    let (beside, across) = (edge.left || edge.right, edge.top || edge.bottom);
+    let e = Edges {
+        left: edge.left || (reach.left && (across || in_square)),
+        right: edge.right || (reach.right && (across || in_square)),
+        top: edge.top || (reach.top && (beside || in_square)),
+        bottom: edge.bottom || (reach.bottom && (beside || in_square)),
+    };
+    (e != Edges::default()).then_some(e)
+}
+
 fn hit_window(p: &Placed, x: f32, y: f32, grab_edges: bool) -> Option<Hit> {
     let r = p.rect;
     if grab_edges && !p.collapsed {
-        let outer = Rect::new(r.x - EDGE, r.y - EDGE, r.w + 2.0 * EDGE, r.h + 2.0 * EDGE);
+        let outer = Rect::new(
+            r.x - EDGE_OUT,
+            r.y - EDGE_OUT,
+            r.w + 2.0 * EDGE_OUT,
+            r.h + 2.0 * EDGE_OUT,
+        );
         if !outer.contains(x, y) {
             return None;
         }
-        let e = Edges {
-            left: x < r.x + EDGE,
-            right: x >= r.right() - EDGE,
-            top: y < r.y + EDGE,
-            bottom: y >= r.bottom() - EDGE,
-        };
-        if e != Edges::default() {
+        if let Some(e) = edges_at(r, x, y) {
             return Some(Hit::Edge(p.kind, e));
         }
     }

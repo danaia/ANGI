@@ -4,9 +4,12 @@ mod bookmarks_ui;
 pub(crate) mod engine;
 mod favicons;
 mod gpu;
+mod history;
+mod history_ui;
 mod input;
 pub(crate) mod protocol;
 mod storage;
+mod suggest;
 mod tabs;
 use crate::{
     App, AppWindow, Web, WebOption,
@@ -69,6 +72,7 @@ pub(super) struct Browser {
     import: Option<std::sync::mpsc::Receiver<Option<(std::path::PathBuf, bookmarks::Bar)>>>,
     frame_floor: u64,
     frame_sequence: Cell<u64>,
+    visits: history_ui::Visits,
 }
 fn viewport(rect: Rect) -> Rect {
     Rect::new(
@@ -102,8 +106,21 @@ impl Browser {
         }
     }
     fn reset(&mut self, ui: &AppWindow) {
-        *self = Self::default();
+        // Bookmarks, icons and history belong to the account, not to one run of the engine.
+        let old = std::mem::take(self);
+        *self = Self {
+            bookmarks: old.bookmarks,
+            icons: old.icons,
+            bookmark_display: old.bookmark_display,
+            bookmark_path: old.bookmark_path,
+            bookmark_width: old.bookmark_width,
+            import: old.import,
+            visits: history_ui::Visits::open(),
+            ..Self::default()
+        };
         let web = ui.global::<Web>();
+        self.visits.close_suggestions(&web);
+        web.set_history_open(false);
         self.tabs.publish(&web);
         web.set_frame(Image::default());
         web.set_frame_width(0);
@@ -146,8 +163,10 @@ impl Browser {
         }
     }
 
-    fn focus_address(&self, ui: &AppWindow, focused: bool) {
+    fn focus_address(&mut self, ui: &AppWindow, focused: bool) {
         let web = ui.global::<Web>();
+        self.visits.close_suggestions(&web);
+        web.set_complete_from(-1);
         web.set_address_focused(focused);
         web.set_focus_serial(web.get_focus_serial().wrapping_add(1));
     }
@@ -188,6 +207,7 @@ impl App {
         let focused = visible
             && self.desk.focused() == Some(Kind::Web)
             && !web.get_address_focused()
+            && !web.get_history_open()
             && web.get_popup_kind() == 0
             && !ui.get_menu_open()
             && !ui.get_session_open()
@@ -208,6 +228,9 @@ impl App {
                         web.set_frame(Image::default());
                         web.set_ready(false);
                     }
+                }
+                if state.active as i32 != web.get_active_tab() {
+                    browser.visits.recorder.tab_changed(Instant::now());
                 }
                 browser.tabs.update(&web, state.active, state.titles);
             }
@@ -282,6 +305,7 @@ impl App {
                 if !web.get_address_focused() {
                     web.set_address(uri.clone().into());
                 }
+                browser.visits.recorder.address(&uri, Instant::now());
                 browser.uri = uri;
                 web.set_starred(browser.bookmarks.contains(&browser.uri));
             }
@@ -292,11 +316,15 @@ impl App {
                 web.set_progress(progress as f32 / 100.0);
             }
             if let Some(error) = updates.error {
+                if !error.is_empty() {
+                    browser.visits.recorder.failed();
+                }
                 web.set_error(error.into());
             }
             if let Some(notice) = updates.download {
                 web.set_download_notice(notice.into());
             }
+            browser.record_visit(&web);
             if updates.dead {
                 browser.engine = None;
                 browser.tabs = tabs::Tabs::default();
@@ -430,6 +458,7 @@ impl App {
             Some(uri) => {
                 ui.global::<Web>().set_address(uri.clone().into());
                 ui.global::<Web>().set_error("".into());
+                ui.global::<Web>().set_history_open(false);
                 self.browser.navigate(&uri);
                 self.browser.focus_address(ui, false);
             }
@@ -481,7 +510,20 @@ pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> slint::Timer {
     web_hook!(on_action, |state, ui, action| state
         .browser_action(&ui, action));
     web_hook!(on_navigate, |state, ui, address| state
-        .browser_navigate(&ui, &address));
+        .address_accepted(&ui, &address));
+    web_hook!(on_address_edited, |state, ui, text| state.address_edited(&ui, &text));
+    web_hook!(on_suggestion_move, |state, ui, step| state.suggestion_move(&ui, step));
+    web_hook!(on_suggestion_pick, |state, ui, index| state.suggestion_pick(&ui, index));
+    let (weak, state) = (ui.as_weak(), app.clone());
+    ui.global::<Web>().on_suggestion_remove(move |index| match (weak.upgrade(), state.try_borrow_mut()) {
+        (Some(ui), Ok(mut state)) => state.suggestion_remove(&ui, index),
+        _ => false,
+    });
+    web_hook!(on_history_toggle, |state, ui| state.history_toggle(&ui));
+    web_hook!(on_history_query, |state, ui, query| state.history_query(&ui, &query));
+    web_hook!(on_history_open_page, |state, ui, url| state.history_open(&ui, &url));
+    web_hook!(on_history_remove, |state, ui, url| state.history_remove(&ui, &url));
+    web_hook!(on_history_clear, |state, ui| state.history_clear(&ui));
     web_hook!(on_selection, |state, ui, index| state
         .browser_selection(&ui, index));
     web_hook!(on_dialog_response, |state, ui, accepted, value| state
@@ -494,6 +536,7 @@ pub(super) fn install(ui: &AppWindow, app: &Rc<RefCell<App>>) -> slint::Timer {
     web_hook!(on_bookmark_toggle, |state, ui| state.bookmarks_toggle(&ui));
     web_hook!(on_engine_update, |state, ui| state.browser_tick(&ui));
     app.borrow_mut().bookmarks_load(ui);
+    app.borrow_mut().browser.visits = history_ui::Visits::open();
     gpu::install(ui, app);
     let (weak, state) = (ui.as_weak(), Rc::downgrade(app));
     slint::Timer::single_shot(Duration::from_millis(1200), move || {

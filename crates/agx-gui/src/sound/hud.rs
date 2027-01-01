@@ -34,6 +34,7 @@ impl Hud {
                 ui.global::<VolumeHud>().set_native_available(false);
                 match crate::VolumeHudWindow::new().and_then(|native| {
                     native.show()?;
+                    crate::graphics::wayland_workspaces::pass_pointer_through(&native);
                     Ok(native)
                 }) {
                     Ok(native) => {

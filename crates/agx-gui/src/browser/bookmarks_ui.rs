@@ -10,7 +10,7 @@ const DEFAULT_WIDTH: f32 = 1200.0;
 const BAR_PADDING: f32 = 12.0;
 const GAP: f32 = 2.0;
 
-fn host(url: &str) -> String {
+pub(super) fn host(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let host = rest.split(['/', '?', '#', ':']).next().unwrap_or("");
     host.strip_prefix("www.").unwrap_or(host).to_string()
@@ -160,7 +160,7 @@ impl App {
 
     pub(super) fn bookmarks_load(&mut self, ui: &AppWindow) {
         self.browser.icons = Icons::new();
-        if let Some(bar) = bookmarks::store_path().and_then(|path| Bar::load(&path)) {
+        if let Some(bar) = bookmarks::store_path().and_then(|path| Bar::open(&path)) {
             self.browser.bookmarks = bar;
         }
         self.bookmarks_relayout(ui);
@@ -248,9 +248,10 @@ impl App {
         let web = ui.global::<Web>();
         web.set_bookmark_importing(false);
         match found {
-            Some((path, bar)) => {
+            Some((path, mut bar)) => {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 web.set_bookmark_status(format!("Imported {} bookmarks from {name}", bar.count()).into());
+                bar.keep(&self.browser.bookmarks);
                 self.browser.bookmarks = bar;
                 self.browser.icons = Icons::new();
                 self.bookmarks_save(&web);

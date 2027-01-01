@@ -41,7 +41,7 @@ impl Tabs {
 }
 
 impl Browser {
-    pub(super) fn tab_shortcut(&self, ui: &AppWindow, key: &str, reverse: bool) -> bool {
+    pub(super) fn tab_shortcut(&mut self, ui: &AppWindow, key: &str, reverse: bool) -> bool {
         let count = self.tabs.titles.len();
         if count == 0 {
             return false;
